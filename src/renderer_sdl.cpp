@@ -98,15 +98,15 @@ void SdlRenderer::ReleaseTexture(Rml::TextureHandle texture) {
 }
 
 void SdlRenderer::EnableScissorRegion(bool enable) {
-  scissor_enabled_ = enable;
-  if (!enable) SDL_SetRenderClipRect(renderer_, nullptr);
+  // Clipping is temporarily disabled: RmlUi regions are in context pixels but
+  // the Android surface has a different presentation scale, so an incorrect
+  // clip rect can hide most of the document.
+  (void)enable;
+  SDL_SetRenderClipRect(renderer_, nullptr);
 }
 
 void SdlRenderer::SetScissorRegion(Rml::Rectanglei region) {
-  if (!scissor_enabled_) return;
-  const SDL_Rect clip = {region.Left(), region.Top(), region.Width(),
-                         region.Height()};
-  SDL_SetRenderClipRect(renderer_, &clip);
+  (void)region;
 }
 
 void SdlRenderer::SetTransform(const Rml::Matrix4f* transform) {

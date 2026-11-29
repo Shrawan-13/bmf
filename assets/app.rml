@@ -4,7 +4,6 @@
     <link type="text/rcss" href="app.rcss" />
   </head>
   <body>
-    <div id="testbox" style="position: absolute; top: 600px; left: 40px; width: 900px; height: 300px; background-color: #ff0000; color: #ffffff; font-size: 60dp;">BIG TEXT TEST</div>
     <div id="shell">
       <h1>BMF &mdash; Lua-driven UI</h1>
       <p id="greet">Hello!</p>

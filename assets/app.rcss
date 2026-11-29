@@ -3,27 +3,27 @@ body {
   font-size: 18dp;
   color: #e8ecf4;
   background-color: #14171f;
-  padding: 24dp;
 }
 
 #shell {
-  max-width: 640dp;
-  margin: 0 auto;
-  padding-top: 16dp;
+  position: absolute;
+  top: 35%;
+  left: 8%;
+  width: 84%;
 }
 
 h1 { font-size: 30dp; color: #7dd3fc; margin-bottom: 16dp; }
 p { margin: 8dp 0; }
-.row { display: flex; gap: 12dp; margin-top: 20dp; }
+.row { margin-top: 20dp; }
 
 button {
   background-color: #2563eb;
   color: white;
   padding: 10dp 18dp;
+  margin-right: 12dp;
   border-radius: 6dp;
   cursor: pointer;
 }
-button:hover { background-color: #3b82f6; }
 
 input[type="text"] {
   background-color: #1f2430;
@@ -32,6 +32,5 @@ input[type="text"] {
   padding: 8dp 10dp;
   border-radius: 4dp;
 }
-input[type="text"]:focus { border-color: #7dd3fc; }
 
 .hint { font-size: 13dp; color: #8b95a8; margin-top: 24dp; }
