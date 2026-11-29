@@ -141,7 +141,7 @@ jobs:
           script: |
             adb install -r bmf-x86_64.apk
             adb logcat -c
-            adb shell am start -n com.shrawan13.bmf/org.libsdl.app.SDLActivity
+            adb shell am start -n com.shrawan13.bmf/com.shrawan13.bmf.BmfActivity
             sleep 25
             adb logcat -d > logcat.txt
             grep -q '\[bmf\] app loaded' logcat.txt

@@ -12,7 +12,7 @@
         android:hardwareAccelerated="true">
 
         <activity
-            android:name="org.libsdl.app.SDLActivity"
+            android:name="com.shrawan13.bmf.BmfActivity"
             android:exported="true"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleTop"
