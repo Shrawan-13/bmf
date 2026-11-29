@@ -4,9 +4,14 @@
 bmf_state = bmf_state or {}
 
 local function reload()
-  local ok, err = pcall(dofile, bmf.entry)
+  local chunk, err = bmf.load_file(bmf.entry)
+  if not chunk then
+    print("[bmf] app load failed: " .. tostring(err))
+    return
+  end
+  local ok, run_err = pcall(chunk)
   if not ok then
-    print("[bmf] app reload failed: " .. tostring(err))
+    print("[bmf] app reload failed: " .. tostring(run_err))
   else
     print("[bmf] app loaded from " .. bmf.entry)
   end

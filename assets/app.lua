@@ -36,6 +36,11 @@ local name_input = doc:GetElementById("name")
 name_input:AddEventListener("change", function()
   state.name = name_input.value ~= "" and name_input.value or "world"
   sync()
+  print("[bmf] name=" .. state.name)
 end)
 
 sync()
+
+-- On Android, focus the text field at startup so the soft keyboard / IME path
+-- is exercised (and verifiable in CI via logcat).
+if bmf.is_android then name_input:Focus() end

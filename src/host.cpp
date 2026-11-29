@@ -1,6 +1,10 @@
 #include "host.hpp"
 
+#ifdef BMF_ANDROID
+#include "renderer_sdl.hpp"
+#else
 #include "renderer.hpp"
+#endif
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Log.h>
@@ -12,7 +16,10 @@ extern "C" {
 #include <lualib.h>
 }
 
+#include <SDL3/SDL_iostream.h>
+#ifndef BMF_ANDROID
 #include <SDL3/SDL_opengl.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -54,9 +61,11 @@ public:
   }
 
   void ActivateKeyboard(Rml::Vector2f, float) override {
+    SDL_Log("[bmf] IME activated");
     if (g_window) SDL_StartTextInput(g_window);
   }
   void DeactivateKeyboard() override {
+    SDL_Log("[bmf] IME deactivated");
     if (g_window) SDL_StopTextInput(g_window);
   }
 };
@@ -68,6 +77,34 @@ public:
 
   void SetActiveDir(std::string dir) { active_dir_ = std::move(dir); }
 
+#ifdef BMF_ANDROID
+  // SDL resolves relative paths against the APK assets directory on Android.
+  Rml::FileHandle Open(const Rml::String& path) override {
+    SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+    return reinterpret_cast<Rml::FileHandle>(io);
+  }
+
+  void Close(Rml::FileHandle file) override {
+    SDL_CloseIO(reinterpret_cast<SDL_IOStream*>(file));
+  }
+
+  size_t Read(void* buffer, size_t size, Rml::FileHandle file) override {
+    return SDL_ReadIO(reinterpret_cast<SDL_IOStream*>(file), buffer, size);
+  }
+
+  bool Seek(Rml::FileHandle file, long offset, int origin) override {
+    const SDL_IOWhence whence = origin == SEEK_SET
+                                    ? SDL_IO_SEEK_SET
+                                    : (origin == SEEK_END ? SDL_IO_SEEK_END
+                                                          : SDL_IO_SEEK_CUR);
+    return SDL_SeekIO(reinterpret_cast<SDL_IOStream*>(file), offset, whence) >=
+           0;
+  }
+
+  size_t Tell(Rml::FileHandle file) override {
+    return static_cast<size_t>(SDL_TellIO(reinterpret_cast<SDL_IOStream*>(file)));
+  }
+#else
   Rml::FileHandle Open(const Rml::String& path) override {
     const std::string resolved = Resolve(path);
     FILE* file = resolved.empty() ? nullptr : std::fopen(resolved.c_str(), "rb");
@@ -89,6 +126,7 @@ public:
   size_t Tell(Rml::FileHandle file) override {
     return static_cast<size_t>(std::ftell(reinterpret_cast<FILE*>(file)));
   }
+#endif
 
 private:
   std::string Resolve(const std::string& path) const {
@@ -108,6 +146,20 @@ private:
 
 std::unique_ptr<BmfSystemInterface> g_system;
 std::unique_ptr<BmfFileInterface> g_files;
+
+// Reads a text asset through SDL's IO layer so it works both from disk and
+// from the APK assets directory.
+std::string ReadFileText(const std::string& path) {
+  SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+  if (!io) return {};
+  std::string data;
+  char buffer[4096];
+  size_t read = 0;
+  while ((read = SDL_ReadIO(io, buffer, sizeof(buffer))) > 0)
+    data.append(buffer, read);
+  SDL_CloseIO(io);
+  return data;
+}
 
 Rml::Input::KeyIdentifier MapKey(SDL_Keycode key) {
   using Rml::Input::KeyIdentifier;
@@ -160,6 +212,22 @@ int KeyModifiers(SDL_Keymod mod) {
   return out;
 }
 
+int LuaLoadFile(lua_State* L) {
+  const char* path = luaL_checkstring(L, 1);
+  const std::string data = ReadFileText(path);
+  if (data.empty()) {
+    lua_pushnil(L);
+    lua_pushfstring(L, "cannot read %s", path);
+    return 2;
+  }
+  if (luaL_loadbuffer(L, data.data(), data.size(), path) != LUA_OK) {
+    lua_pushnil(L);
+    lua_pushstring(L, lua_tostring(L, -1));
+    return 2;
+  }
+  return 1;
+}
+
 int LuaReload(lua_State* L) {
   (void)L;
   g_host->Reload();
@@ -174,7 +242,11 @@ int LuaInstallBundle(lua_State* L) {
 
 }  // namespace
 
+#ifdef BMF_ANDROID
+Host::Host() : asset_dir_("assets") { g_host = this; }
+#else
 Host::Host() : asset_dir_(BMF_ASSET_DIR) { g_host = this; }
+#endif
 
 Host::~Host() { g_host = nullptr; }
 
@@ -198,6 +270,15 @@ bool Host::Init(int width, int height, bool smoke_test) {
     return false;
   }
 
+#ifdef BMF_ANDROID
+  sdl_renderer_ = SDL_CreateRenderer(window_, nullptr);
+  if (!sdl_renderer_) {
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateRenderer failed: %s",
+                 SDL_GetError());
+    return false;
+  }
+  renderer_ = new SdlRenderer(sdl_renderer_);
+#else
   gl_context_ = SDL_GL_CreateContext(window_);
   if (!gl_context_) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_GL_CreateContext failed: %s",
@@ -205,8 +286,9 @@ bool Host::Init(int width, int height, bool smoke_test) {
     return false;
   }
   SDL_GL_SetSwapInterval(1);
-
-  renderer_ = new GlRenderer();
+  GlRenderer* gl_renderer = new GlRenderer();
+  renderer_ = gl_renderer;
+#endif
   g_system = std::make_unique<BmfSystemInterface>();
   g_files = std::make_unique<BmfFileInterface>(asset_dir_, active_dir_);
 
@@ -218,21 +300,35 @@ bool Host::Init(int width, int height, bool smoke_test) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rml::Initialise failed");
     return false;
   }
-  renderer_->Initialise();
+#ifndef BMF_ANDROID
+  static_cast<GlRenderer*>(renderer_)->Initialise();
+#endif
 
   lua_ = luaL_newstate();
   luaL_openlibs(lua_);
   Rml::Lua::Initialise(lua_);
   SetupLuaGlobals();
 
-  const std::string boot = asset_dir_ + "/boot.lua";
-  if (luaL_dofile(lua_, boot.c_str()) != LUA_OK) {
+#ifdef BMF_ANDROID
+  const std::string boot_path = "boot.lua";
+#else
+  const std::string boot_path = asset_dir_ + "/boot.lua";
+#endif
+  const std::string boot_source = ReadFileText(boot_path);
+  if (boot_source.empty() ||
+      luaL_loadbuffer(lua_, boot_source.data(), boot_source.size(),
+                      "boot.lua") != LUA_OK ||
+      lua_pcall(lua_, 0, 0, 0) != LUA_OK) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "boot.lua failed: %s",
                  lua_tostring(lua_, -1));
     return false;
   }
 
-  last_reload_time_ = fs::last_write_time(asset_dir_ + "/app.lua");
+  {
+    std::error_code ec;
+    last_reload_time_ = fs::last_write_time(asset_dir_ + "/app.lua", ec);
+    if (ec) last_reload_time_ = {};
+  }
   SDL_StartTextInput(window_);
   return true;
 }
@@ -250,7 +346,15 @@ void Host::SetupLuaGlobals() {
   lua_setfield(lua_, -2, "font_path");
   lua_pushstring(lua_, asset_dir_.c_str());
   lua_setfield(lua_, -2, "asset_dir");
+#ifdef BMF_ANDROID
+  lua_pushboolean(lua_, 1);
+#else
+  lua_pushboolean(lua_, 0);
+#endif
+  lua_setfield(lua_, -2, "is_android");
 
+  lua_pushcfunction(lua_, LuaLoadFile);
+  lua_setfield(lua_, -2, "load_file");
   lua_pushcfunction(lua_, LuaReload);
   lua_setfield(lua_, -2, "reload");
   lua_pushcfunction(lua_, LuaInstallBundle);
@@ -261,12 +365,16 @@ void Host::SetupLuaGlobals() {
 }
 
 void Host::ApplyViewport() {
+#ifdef BMF_ANDROID
+  SDL_SetRenderScale(sdl_renderer_, 1.0f, 1.0f);
+#else
   glViewport(0, 0, width_, height_);
   glMatrixMode(GL_PROJECTION);
   glLoadIdentity();
   glOrtho(0, width_, height_, 0, -1.0, 1.0);
   glMatrixMode(GL_MODELVIEW);
   glLoadIdentity();
+#endif
 }
 
 void Host::PumpEvents() {
@@ -327,6 +435,9 @@ void Host::PumpEvents() {
 }
 
 void Host::CheckHotReload() {
+#ifdef BMF_ANDROID
+  return;  // Assets live inside the APK; updates arrive via install_bundle().
+#endif
   const Uint64 now = SDL_GetTicks();
   if (now - last_watch_tick_ < 250) return;
   last_watch_tick_ = now;
@@ -391,9 +502,14 @@ void Host::UpdateEntryScript() {
   entry_script_.clear();
   if (!active_dir_.empty()) {
     const std::string candidate = active_dir_ + "/app.lua";
-    if (fs::exists(candidate)) entry_script_ = candidate;
+    std::error_code ec;
+    if (fs::exists(candidate, ec)) entry_script_ = candidate;
   }
+#ifdef BMF_ANDROID
+  if (entry_script_.empty()) entry_script_ = "app.lua";
+#else
   if (entry_script_.empty()) entry_script_ = asset_dir_ + "/app.lua";
+#endif
 
   if (lua_) {
     lua_getglobal(lua_, "bmf");
@@ -413,11 +529,21 @@ void Host::Run() {
     Rml::Context* context = Rml::GetContext("main");
     if (context) {
       context->Update();
+#ifdef BMF_ANDROID
+      SDL_SetRenderDrawColor(sdl_renderer_, 20, 23, 30, 255);
+      SDL_RenderClear(sdl_renderer_);
+      context->Render();
+      SDL_RenderPresent(sdl_renderer_);
+#else
       glClearColor(0.08f, 0.09f, 0.12f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       context->Render();
+      SDL_GL_SwapWindow(window_);
+#endif
     }
-    SDL_GL_SwapWindow(window_);
+#ifndef BMF_ANDROID
+    if (!context) SDL_GL_SwapWindow(window_);
+#endif
     CheckHotReload();
 
     if (smoke_test_ && ++frames >= 30) running_ = false;
@@ -433,16 +559,24 @@ void Host::Shutdown() {
     lua_ = nullptr;
   }
   if (renderer_) {
-    renderer_->Shutdown();
+#ifndef BMF_ANDROID
+    static_cast<GlRenderer*>(renderer_)->Shutdown();
+#endif
     delete renderer_;
     renderer_ = nullptr;
   }
+  if (sdl_renderer_) {
+    SDL_DestroyRenderer(sdl_renderer_);
+    sdl_renderer_ = nullptr;
+  }
   g_files.reset();
   g_system.reset();
+#ifndef BMF_ANDROID
   if (gl_context_) {
     SDL_GL_DestroyContext(gl_context_);
     gl_context_ = nullptr;
   }
+#endif
   if (window_) {
     SDL_DestroyWindow(window_);
     window_ = nullptr;

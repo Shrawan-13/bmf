@@ -1,0 +1,174 @@
+name: android-build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  VCPKG_COMMIT: ba33ef1a2fb3c6519e819cd767bb8fd1677f1323
+  GRADLE_VERSION: 8.14.3
+  SDL_VERSION: 3.4.20
+  RMLUI_VERSION: 6.3
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute cache keys
+        shell: bash
+        run: |
+          echo "ANDROID_VCPKG_CACHE_KEY=Android-vcpkg-${VCPKG_COMMIT}-v1" >> "$GITHUB_ENV"
+          echo "ANDROID_GRADLE_CACHE_KEY=Android-gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Enable KVM for emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Detect Android NDK
+        shell: bash
+        run: |
+          NDK_DIR=$(ls -d "$ANDROID_HOME/ndk/"* | sort -V | tail -1)
+          echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "NDK_TOOLCHAIN=$NDK_DIR/build/cmake/android.toolchain.cmake" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "NDK: $NDK_DIR"
+
+      - name: Cache vcpkg (Android)
+        id: android-vcpkg-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/vcpkg/installed
+            ${{ runner.temp }}/vcpkg/downloads
+            ${{ runner.temp }}/vcpkg/vcpkg
+          key: ${{ env.ANDROID_VCPKG_CACHE_KEY }}
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ env.ANDROID_GRADLE_CACHE_KEY }}
+
+      - name: Bootstrap vcpkg
+        shell: bash
+        run: |
+          export VCPKG_ROOT="$RUNNER_TEMP/vcpkg"
+          mkdir -p "$VCPKG_ROOT"
+          if [ ! -d "$VCPKG_ROOT/.git" ]; then
+            git -C "$VCPKG_ROOT" init -q
+            git -C "$VCPKG_ROOT" remote add origin https://github.com/microsoft/vcpkg.git
+            git -C "$VCPKG_ROOT" fetch --depth 1 origin "$VCPKG_COMMIT"
+            git -C "$VCPKG_ROOT" checkout -q FETCH_HEAD
+          fi
+          if [ ! -x "$VCPKG_ROOT/vcpkg" ]; then "$VCPKG_ROOT/bootstrap-vcpkg.sh"; fi
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
+
+      - name: Install Android dependencies
+        shell: bash
+        run: |
+          for triplet in arm64-android x86_64-android; do
+            "$VCPKG_ROOT/vcpkg" install sdl3 luajit freetype itlib robin-hood-hashing --triplet "$triplet"
+          done
+
+      - name: Install Gradle
+        shell: bash
+        run: |
+          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          unzip -q /tmp/gradle.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare SDL Java glue and font
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdl"
+          curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-${SDL_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/sdl" --strip-components=1
+          mkdir -p android/app/src/main/java/org/libsdl
+          cp -r "$RUNNER_TEMP/sdl/android-project/app/src/main/java/org/libsdl/app" android/app/src/main/java/org/libsdl/
+          mkdir -p "$RUNNER_TEMP/rmlui"
+          curl -fsSL "https://github.com/mikke89/RmlUi/archive/refs/tags/${RMLUI_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/rmlui" --strip-components=1
+          cp "$RUNNER_TEMP/rmlui/Samples/assets/LatoLatin-Regular.ttf" assets/
+
+      - name: Build arm64 APK
+        shell: bash
+        working-directory: android
+        env:
+          BMF_ABI: arm64-v8a
+          BMF_TRIPLET: arm64-android
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bmf-arm64.apk"
+
+      - name: Build x86_64 APK (emulator)
+        shell: bash
+        working-directory: android
+        env:
+          BMF_ABI: x86_64
+          BMF_TRIPLET: x86_64-android
+        run: |
+          gradle clean assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bmf-x86_64.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bmf-apks
+          path: |
+            bmf-arm64.apk
+            bmf-x86_64.apk
+
+      - name: Emulator smoke + IME verification
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r bmf-x86_64.apk
+            adb logcat -c
+            adb shell am start -n com.shrawan13.bmf/org.libsdl.app.SDLActivity
+            sleep 25
+            adb logcat -d > logcat.txt
+            grep -q '\[bmf\] app loaded' logcat.txt
+            grep -q '\[bmf\] IME activated' logcat.txt
+            adb shell input text HelloBMF
+            sleep 5
+            adb logcat -d > logcat.txt
+            grep -q '\[bmf\] name=' logcat.txt
+
+      # Keep only the newest successful Android cache.
+      - name: Prune older caches
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate repos/$GITHUB_REPOSITORY/actions/caches \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' > /tmp/caches.tsv || exit 0
+          current="$ANDROID_VCPKG_CACHE_KEY"
+          gradle_key="$ANDROID_GRADLE_CACHE_KEY"
+          while IFS=$'\t' read -r id key; do
+            case "$key" in
+              Android-*)
+                if [ "$key" != "$current" ] && [ "$key" != "$gradle_key" ]; then
+                  echo "Deleting stale cache: $key"
+                  gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+                fi
+                ;;
+            esac
+          done < /tmp/caches.tsv

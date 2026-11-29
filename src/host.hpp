@@ -7,9 +7,11 @@
 
 struct lua_State;
 
-namespace bmf {
+namespace Rml {
+class RenderInterface;
+}
 
-class GlRenderer;
+namespace bmf {
 
 // Owns the platform window, LuaJIT VM, RmlUi context and the OTA asset layer.
 class Host {
@@ -37,7 +39,8 @@ private:
 
   SDL_Window* window_ = nullptr;
   SDL_GLContext gl_context_ = nullptr;
-  GlRenderer* renderer_ = nullptr;
+  SDL_Renderer* sdl_renderer_ = nullptr;
+  Rml::RenderInterface* renderer_ = nullptr;
   lua_State* lua_ = nullptr;
 
   int width_ = 0;
