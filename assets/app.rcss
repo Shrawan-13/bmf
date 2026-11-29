@@ -39,7 +39,7 @@ button:active { background-color: #1d4ed8; }
 input[type="text"] {
   background-color: #1f2430;
   color: white;
-  border: 1px solid #3a4256;
+  border: 1px #3a4256;
   padding: 8px 10px;
   border-radius: 4px;
 }

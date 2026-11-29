@@ -285,6 +285,9 @@ bool Host::Init(int width, int height, bool smoke_test) {
   window_ = SDL_CreateWindow("BMF — Lua app framework", width_, height_,
                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
   g_window = window_;
+#ifdef BMF_ANDROID
+  SDL_GetWindowSize(window_, &width_, &height_);
+#endif
   if (!window_) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateWindow failed: %s",
                  SDL_GetError());
