@@ -228,6 +228,26 @@ int LuaLoadFile(lua_State* L) {
   return 1;
 }
 
+int LuaCreateContext(lua_State* L) {
+  const char* name = luaL_checkstring(L, 1);
+  const int width = static_cast<int>(luaL_checkinteger(L, 2));
+  const int height = static_cast<int>(luaL_checkinteger(L, 3));
+  Rml::Context* context = Rml::GetContext(name);
+  if (!context) context = Rml::CreateContext(name, {width, height});
+  SDL_Log("[bmf] create_context(%s, %dx%d) -> %p", name, width, height,
+          static_cast<void*>(context));
+  lua_pushboolean(L, context != nullptr);
+  return 1;
+}
+
+int LuaLoadFont(lua_State* L) {
+  const char* path = luaL_checkstring(L, 1);
+  const bool ok = Rml::LoadFontFace(path);
+  SDL_Log("[bmf] load_font(%s) -> %d", path, ok ? 1 : 0);
+  lua_pushboolean(L, ok);
+  return 1;
+}
+
 int LuaReload(lua_State* L) {
   (void)L;
   g_host->Reload();
@@ -358,6 +378,10 @@ void Host::SetupLuaGlobals() {
 #endif
   lua_setfield(lua_, -2, "is_android");
 
+  lua_pushcfunction(lua_, LuaCreateContext);
+  lua_setfield(lua_, -2, "create_context");
+  lua_pushcfunction(lua_, LuaLoadFont);
+  lua_setfield(lua_, -2, "load_font");
   lua_pushcfunction(lua_, LuaLoadFile);
   lua_setfield(lua_, -2, "load_file");
   lua_pushcfunction(lua_, LuaReload);
