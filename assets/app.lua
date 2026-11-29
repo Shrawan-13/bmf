@@ -6,9 +6,13 @@ state.name = state.name or "world"
 
 -- Create the UI shell once; reloads only swap the document.
 local ctx = rmlui.contexts["main"]
+print("[bmf] ctx lookup=" .. tostring(ctx) .. " dims=" .. tostring(bmf.width) .. "x" .. tostring(bmf.height))
 if not ctx then
-  ctx = rmlui.CreateContext("main", Vector2i.new(bmf.width, bmf.height))
-  rmlui.LoadFontFace(bmf.font_path)
+  local dims = Vector2i.new(bmf.width, bmf.height)
+  print("[bmf] dims obj=" .. tostring(dims))
+  ctx = rmlui.CreateContext("main", dims)
+  print("[bmf] CreateContext returned " .. tostring(ctx))
+  print("[bmf] LoadFontFace=" .. tostring(rmlui.LoadFontFace(bmf.font_path)))
 end
 
 ctx:UnloadAllDocuments()
