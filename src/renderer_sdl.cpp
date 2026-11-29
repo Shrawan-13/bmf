@@ -53,13 +53,16 @@ void SdlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
     if (tex_it != textures_.end()) sdl_texture = tex_it->second;
   }
 
-  const SDL_FPoint offset = {translation.x, translation.y};
-  SDL_RenderGeometry(renderer_, sdl_texture, it->second.vertices.data(),
-                     static_cast<int>(it->second.vertices.size()),
-                     it->second.indices.data(),
+  // SDL_RenderGeometry has no translation parameter, so add RmlUi's
+  // translation to a temporary copy of the vertices.
+  std::vector<SDL_Vertex> vertices = it->second.vertices;
+  for (SDL_Vertex& v : vertices) {
+    v.position.x += translation.x;
+    v.position.y += translation.y;
+  }
+  SDL_RenderGeometry(renderer_, sdl_texture, vertices.data(),
+                     static_cast<int>(vertices.size()), it->second.indices.data(),
                      static_cast<int>(it->second.indices.size()));
-  (void)offset;  // SDL_RenderGeometry has no translation parameter; RmlUi
-                 // bakes most translations into geometry already.
 }
 
 void SdlRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle geometry) {
