@@ -1,13 +1,6 @@
-/* RmlUi does NOT auto-size <body> to the context. Without an explicit size,
-   every percentage width resolves against 0 and the document collapses into
-   the top-left corner. */
 body {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
   font-family: LatoLatin;
   font-size: 18dp;
   color: #e8ecf4;
@@ -15,7 +8,10 @@ body {
 }
 
 #shell {
-  width: 640dp;
+  position: absolute;
+  left: 24dp;
+  top: 180dp;
+  width: 380dp;
 }
 
 h1 { font-size: 30dp; color: #7dd3fc; margin-bottom: 16dp; }

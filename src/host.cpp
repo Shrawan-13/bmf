@@ -587,7 +587,9 @@ void Host::PumpEvents() {
 #endif
         break;
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+#ifndef BMF_ANDROID
         running_ = false;
+#endif
         break;
       case SDL_EVENT_WINDOW_RESIZED:
         SDL_GetWindowSize(window_, &width_, &height_);
