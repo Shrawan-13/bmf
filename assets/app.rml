@@ -1,0 +1,23 @@
+<rml>
+  <head>
+    <title>BMF Spike</title>
+    <link type="text/rcss" href="app.rcss" />
+  </head>
+  <body>
+    <div id="shell">
+      <h1>BMF &mdash; Lua-driven UI</h1>
+      <p id="greet">Hello!</p>
+      <p>Count: <span id="count">0</span></p>
+
+      <label>Your name: <input id="name" type="text" value="world" /></label>
+
+      <div class="row">
+        <button id="inc">Increment</button>
+        <button id="reset">Reset</button>
+      </div>
+
+      <p class="hint">Loaded from <span id="source">?</span></p>
+      <p class="hint">Edit assets/app.lua or app.rml and save: the app reloads instantly, state is kept.</p>
+    </div>
+  </body>
+</rml>
