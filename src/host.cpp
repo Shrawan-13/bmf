@@ -481,7 +481,9 @@ bool Host::Init(int width, int height, bool smoke_test) {
     last_reload_time_ = fs::last_write_time(asset_dir_ + "/app.lua", ec);
     if (ec) last_reload_time_ = {};
   }
-  SDL_StartTextInput(window_);
+  // Do not call SDL_StartTextInput() here: on Android that opens the soft
+  // keyboard immediately. RmlUi calls ActivateKeyboard() when a text field is
+  // actually focused, and that is where text input should be started.
   SDL_Log("[bmf] init complete: window=%dx%d", width_, height_);
   return true;
 }
