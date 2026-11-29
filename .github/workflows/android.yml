@@ -82,7 +82,7 @@ jobs:
       - name: Install Android dependencies
         shell: bash
         run: |
-          for triplet in arm64-android x86_64-android; do
+          for triplet in arm64-android x64-android; do
             "$VCPKG_ROOT/vcpkg" install sdl3 luajit freetype itlib robin-hood-hashing --triplet "$triplet"
           done
 
@@ -119,7 +119,7 @@ jobs:
         working-directory: android
         env:
           BMF_ABI: x86_64
-          BMF_TRIPLET: x86_64-android
+          BMF_TRIPLET: x64-android
         run: |
           gradle clean assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/bmf-x86_64.apk"
