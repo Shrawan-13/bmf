@@ -11,7 +11,8 @@ include(FetchContent)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 
-find_path(BMF_LUAJIT_INCLUDE_DIR NAMES luajit.h lua.h)
+find_path(BMF_LUAJIT_INCLUDE_DIR NAMES luajit.h lua.h
+  PATH_SUFFIXES luajit luajit-2.1)
 find_library(BMF_LUAJIT_LIBRARY NAMES luajit lua51)
 if(NOT BMF_LUAJIT_INCLUDE_DIR OR NOT BMF_LUAJIT_LIBRARY)
   message(FATAL_ERROR "LuaJIT not found. Install it with vcpkg: vcpkg install luajit")

@@ -22,7 +22,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
             libxinerama-dev libxcursor-dev libxi-dev xvfb \
-            autoconf autoconf-archive automake libtool
+            autoconf autoconf-archive automake libtool libltdl-dev
 
       - name: Bootstrap vcpkg
         shell: bash
