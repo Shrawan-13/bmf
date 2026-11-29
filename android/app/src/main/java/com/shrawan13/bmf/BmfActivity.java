@@ -62,7 +62,8 @@ public class BmfActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        registerReceiver(devUrlReceiver, new IntentFilter("bmf.dev.url"));
+        registerReceiver(devUrlReceiver, new IntentFilter("bmf.dev.url"),
+                Context.RECEIVER_EXPORTED);
     }
 
     @Override
