@@ -14,7 +14,9 @@ Rml::CompiledGeometryHandle SdlRenderer::CompileGeometry(
     sdl_vertex.position = {v.position.x, v.position.y};
     sdl_vertex.color = {v.colour.red / 255.0f, v.colour.green / 255.0f,
                         v.colour.blue / 255.0f, v.colour.alpha / 255.0f};
-    sdl_vertex.tex_coord = {v.tex_coord.x, v.tex_coord.y};
+    // RmlUi generated textures use a bottom-left origin; SDL textures use
+    // top-left, so flip V.
+    sdl_vertex.tex_coord = {v.tex_coord.x, 1.0f - v.tex_coord.y};
     mesh.vertices.push_back(sdl_vertex);
   }
   mesh.indices.assign(indices.begin(), indices.end());
@@ -80,7 +82,7 @@ Rml::TextureHandle SdlRenderer::GenerateTexture(
                         SDL_TEXTUREACCESS_STATIC, source_dimensions.x,
                         source_dimensions.y);
   if (!texture) return 0;
-  SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+  SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
   SDL_UpdateTexture(texture, nullptr, source.data(),
                     static_cast<int>(sizeof(Rml::byte)) * 4 *
                         source_dimensions.x);

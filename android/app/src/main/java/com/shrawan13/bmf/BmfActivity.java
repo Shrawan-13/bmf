@@ -29,6 +29,10 @@ public class BmfActivity extends SDLActivity {
 
     public static native void onDevUrl(String url);
 
+    public float getDisplayDensity() {
+        return getResources().getDisplayMetrics().density;
+    }
+
     public String getDevUrl() {
         SharedPreferences p = getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
         return p.getString(KEY_URL, "");

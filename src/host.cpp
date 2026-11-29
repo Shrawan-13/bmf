@@ -396,6 +396,15 @@ bool Host::Init(int width, int height, bool smoke_test) {
 #ifdef BMF_ANDROID
   SDL_GetWindowSize(window_, &width_, &height_);
   dp_ratio_ = SDL_GetWindowPixelDensity(window_);
+  // SDL reports 1.0 density on Android NativeActivity; ask Java for the real
+  // display density so RmlUi `dp` units scale correctly.
+  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
+    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+      jclass cls = env->GetObjectClass(activity);
+      jmethodID getter = env->GetMethodID(cls, "getDisplayDensity", "()F");
+      if (getter) dp_ratio_ = env->CallFloatMethod(activity, getter);
+    }
+  }
   SDL_Rect safe{};
   if (SDL_GetWindowSafeArea(window_, &safe) && dp_ratio_ > 0.0f)
     safe_top_ = static_cast<float>(safe.y) / dp_ratio_;
