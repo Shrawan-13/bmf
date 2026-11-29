@@ -770,9 +770,16 @@ void Host::Run() {
       context->Update();
       if (!logged_first_frame_) {
         logged_first_frame_ = true;
-        SDL_Log("[bmf] first frame: docs=%d dims=%dx%d",
+        float sx = 1.f, sy = 1.f;
+        int lw = 0, lh = 0;
+        SDL_GetRenderScale(sdl_renderer_, &sx, &sy);
+        SDL_LogicalPresentationMode mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+        SDL_GetRenderLogicalPresentation(sdl_renderer_, &lw, &lh, &mode);
+        SDL_Log("[bmf] first frame: docs=%d dims=%dx%d dp=%f safe=%f "
+                "render_scale=%f,%f logical=%dx%d mode=%d",
                 context->GetNumDocuments(), context->GetDimensions().x,
-                context->GetDimensions().y);
+                context->GetDimensions().y, g_dp_ratio, safe_top_, sx, sy, lw,
+                lh, static_cast<int>(mode));
       }
 #ifdef BMF_ANDROID
       SDL_SetRenderDrawColor(sdl_renderer_, 20, 23, 30, 255);

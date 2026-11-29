@@ -40,9 +40,9 @@ void SdlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
   if (it == meshes_.end()) return;
 
   static int render_calls = 0;
-  if (render_calls++ == 0) {
-    SDL_Log("[bmf] first RenderGeometry: idx=%zu texture=%llu trans=%f,%f",
-            it->second.indices.size(),
+  if (render_calls++ < 3) {
+    SDL_Log("[bmf] RenderGeometry #%d: idx=%zu texture=%llu trans=%f,%f",
+            render_calls, it->second.indices.size(),
             static_cast<unsigned long long>(texture), double(translation.x),
             double(translation.y));
   }
