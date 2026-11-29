@@ -11,13 +11,17 @@ int main(int argc, char** argv) {
     if (arg == "--smoke") smoke_test = true;
   }
 
+  SDL_Log("[bmf] main entered");
   bmf::Host host;
   if (!host.Init(1024, 720, smoke_test)) {
+    SDL_Log("[bmf] init failed");
     host.Shutdown();
     return 1;
   }
+  SDL_Log("[bmf] init ok, entering loop");
 
   host.Run();
+  SDL_Log("[bmf] run ended");
   host.Shutdown();
   return 0;
 }

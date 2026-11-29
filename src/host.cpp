@@ -260,6 +260,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
                  SDL_GetError());
     return false;
   }
+  SDL_Log("[bmf] SDL init ok");
 
   window_ = SDL_CreateWindow("BMF — Lua app framework", width_, height_,
                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
@@ -278,6 +279,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
     return false;
   }
   renderer_ = new SdlRenderer(sdl_renderer_);
+  SDL_Log("[bmf] SDL renderer created");
 #else
   gl_context_ = SDL_GL_CreateContext(window_);
   if (!gl_context_) {
@@ -300,6 +302,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rml::Initialise failed");
     return false;
   }
+  SDL_Log("[bmf] RmlUi init ok");
 #ifndef BMF_ANDROID
   static_cast<GlRenderer*>(renderer_)->Initialise();
 #endif
@@ -308,6 +311,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
   luaL_openlibs(lua_);
   Rml::Lua::Initialise(lua_);
   SetupLuaGlobals();
+  SDL_Log("[bmf] LuaJIT init ok");
 
 #ifdef BMF_ANDROID
   const std::string boot_path = "boot.lua";
@@ -330,6 +334,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
     if (ec) last_reload_time_ = {};
   }
   SDL_StartTextInput(window_);
+  SDL_Log("[bmf] init complete: window=%dx%d", width_, height_);
   return true;
 }
 
