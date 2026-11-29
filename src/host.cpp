@@ -315,7 +315,11 @@ int LuaDevPoll(lua_State* L) {
   const std::string url = url_ptr;
 
   std::string manifest;
-  if (!bmf::HttpGet(url + "/api/manifest", manifest)) return 0;
+  if (!bmf::HttpGet(url + "/api/manifest", manifest)) {
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[bmf] dev poll failed: %s",
+                url.c_str());
+    return 0;
+  }
 
   static const std::string version_prefix = "VERSION ";
   int version = 0;
@@ -341,6 +345,7 @@ int LuaDevPoll(lua_State* L) {
     }
   }
 
+  SDL_Log("[bmf] dev poll v=%d changed=%d", version, changed ? 1 : 0);
   g_dev_version = version;
   if (changed) g_host->Reload();
   lua_pushinteger(L, version);
@@ -706,6 +711,11 @@ void Host::Run() {
 
     const Uint32 now = SDL_GetTicks();
     if (now - last_tick >= 1000) {
+      static bool logged_tick = false;
+      if (!logged_tick) {
+        logged_tick = true;
+        SDL_Log("[bmf] tick loop running");
+      }
       last_tick = now;
       lua_getglobal(lua_, "bmf_on_tick");
       if (lua_isfunction(lua_, -1)) {
