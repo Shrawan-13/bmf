@@ -26,8 +26,14 @@ local function sync()
   doc:GetElementById("source").inner_rml = bmf.entry
 end
 
-doc:GetElementById("inc"):AddEventListener("click", function()
+local inc_button = doc:GetElementById("inc")
+print("[bmf] inc at " .. tostring(inc_button.offset_left) .. "," ..
+      tostring(inc_button.offset_top) .. " size " ..
+      tostring(inc_button.offset_width) .. "x" ..
+      tostring(inc_button.offset_height))
+inc_button:AddEventListener("click", function()
   state.count = state.count + 1
+  print("[bmf] click count=" .. tostring(state.count))
   sync()
 end)
 
