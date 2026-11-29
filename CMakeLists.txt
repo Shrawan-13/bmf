@@ -59,6 +59,7 @@ add_executable(bmf
   src/main.cpp
   src/host.cpp
   src/renderer.cpp
+  src/net.cpp
 )
 
 target_include_directories(bmf PRIVATE src)
@@ -74,6 +75,10 @@ target_compile_definitions(bmf PRIVATE
   BMF_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
   BMF_FONT_PATH="${rmlui_SOURCE_DIR}/Samples/assets/LatoLatin-Regular.ttf"
 )
+
+if(WIN32)
+  target_link_libraries(bmf PRIVATE ws2_32)
+endif()
 
 if(MSVC)
   target_compile_options(bmf PRIVATE /W3)

@@ -1,0 +1,88 @@
+# Tooling design: CLI, dev server, hot reload, Kotlin bridge
+
+This design follows the patterns that work in Expo (native dev build installed
+once, dev server serves the script), Flutter (hot reload injects new code into
+a live runtime and preserves state), and ZXing Android Embedded (`ScanContract`
+for QR scanning).
+
+## 1. Project structure (`bmf new`)
+
+```
+myapp/
+  bmf.toml            # metadata, dev.port, dev.url
+  app/
+    main.lua          # logic + state (hot reloadable)
+    ui.rml            # markup (hot reloadable)
+    ui.rcss           # styles (hot reloadable)
+  native/kotlin/      # compiled into binary (rebuild required)
+  assets/             # fonts, images
+```
+
+Lua owns all app state in `_G.bmf_state`. Reloading script code preserves it,
+the same way Flutter preserves widget state across hot reload.
+
+## 2. Dev server (`bmf dev`)
+
+A small HTTP server watches `app/` and `assets/`, hashes every file and bumps
+a version on change. Protocol (deliberately line-based so Lua can parse it):
+
+```
+GET /api/manifest
+VERSION 12
+FILE main.lua 9f... 1024
+FILE ui.rml   ca... 512
+
+GET /api/file/main.lua  -> raw bytes
+GET /health             -> "bmf-dev ok"
+```
+
+The app polls `/api/manifest` once per second. When the version changes it
+downloads only changed files into app-private storage, then calls the same
+reload path used by OTA updates.
+
+### Connectivity
+
+- **LAN / hotspot** — server binds `0.0.0.0`; QR encodes
+  `http://<lan-ip>:8787/`. This works when the phone gives the PC a hotspot:
+  the PC's LAN address is reachable from the phone.
+- **USB debugging** — `bmf dev --usb` runs
+  `adb reverse tcp:8787 tcp:8787`; QR encodes `http://127.0.0.1:8787/`.
+- **Manual** — `dev.url` in `bmf.toml`, or scan a QR inside the app.
+
+QR generation uses `qrcode` when installed (optional dependency), otherwise
+the CLI prints the URL. In-app scanning uses
+`com.journeyapps:zxing-android-embedded:4.3.0` with `ScanContract` and an
+`ActivityResultLauncher`.
+
+## 3. Hot reload rules
+
+- Lua, RML, RCSS, assets → hot reload, state preserved.
+- Kotlin/Java/C++ → full rebuild (native code cannot be injected).
+
+Errors in reloaded Lua are reported in the in-app log overlay; the previous
+good state stays live.
+
+## 4. Kotlin bridge
+
+A single JNI entry point keeps the bridge small:
+
+```kotlin
+object BmfKotlin {
+    @JvmStatic fun dispatch(name: String, argsJson: String): String
+}
+```
+
+The C++ host exposes `bmf.kotlin(name, argsTable)` to Lua. Arguments and
+return values are JSON-encoded strings. Kotlin methods are discovered from
+`native/kotlin/` at build time and generated into a small registry class.
+Because the bridge uses one JNI call regardless of how many Kotlin modules
+exist, adding a module costs no native code changes beyond a rebuild.
+
+## 5. OTA vs dev
+
+Both use the same "bundle manifest + file fetch + reload" pipeline:
+
+- dev bundle: served locally by `bmf dev`, unsigned, fast iteration
+- OTA bundle: signed zip downloaded from your server, verified before install
+
+The app logic does not care which one delivered the files.

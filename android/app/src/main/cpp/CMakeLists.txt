@@ -51,6 +51,7 @@ add_library(main SHARED
   "${BMF_SRC}/main.cpp"
   "${BMF_SRC}/host.cpp"
   "${BMF_SRC}/renderer_sdl.cpp"
+  "${BMF_SRC}/net.cpp"
 )
 
 target_compile_definitions(main PRIVATE

@@ -6,6 +6,8 @@
 #include "renderer.hpp"
 #endif
 
+#include "net.hpp"
+
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Log.h>
 #include <RmlUi/Lua.h>
@@ -26,6 +28,8 @@ extern "C" {
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace fs = std::filesystem;
 namespace bmf {
@@ -147,8 +151,39 @@ private:
 std::unique_ptr<BmfSystemInterface> g_system;
 std::unique_ptr<BmfFileInterface> g_files;
 
+int g_dev_version = 0;
+std::unordered_map<std::string, std::string> g_dev_hashes;
+
 // Reads a text asset through SDL's IO layer so it works both from disk and
 // from the APK assets directory.
+std::vector<std::string> SplitLines(const std::string& text) {
+  std::vector<std::string> lines;
+  size_t start = 0;
+  while (start < text.size()) {
+    const size_t end = text.find('\n', start);
+    lines.push_back(text.substr(start, end == std::string::npos
+                                           ? std::string::npos
+                                           : end - start));
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  return lines;
+}
+
+bool ParseFileLine(const std::string& line, std::string& path,
+                   std::string& hash) {
+  if (line.compare(0, 5, "FILE ") != 0) return false;
+  const std::string rest = line.substr(5);
+  const size_t first = rest.find(' ');
+  if (first == std::string::npos) return false;
+  path = rest.substr(0, first);
+  const size_t second = rest.find(' ', first + 1);
+  hash = rest.substr(first + 1, second == std::string::npos
+                                     ? std::string::npos
+                                     : second - first - 1);
+  return !path.empty() && !hash.empty();
+}
+
 std::string ReadFileText(const std::string& path) {
   SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
   if (!io) return {};
@@ -245,6 +280,44 @@ int LuaLoadFont(lua_State* L) {
   const bool ok = Rml::LoadFontFace(path);
   SDL_Log("[bmf] load_font(%s) -> %d", path, ok ? 1 : 0);
   lua_pushboolean(L, ok);
+  return 1;
+}
+
+int LuaDevPoll(lua_State* L) {
+  const char* url_ptr = luaL_optstring(L, 1, nullptr);
+  if (!url_ptr || url_ptr[0] == '\0') return 0;
+  const std::string url = url_ptr;
+
+  std::string manifest;
+  if (!bmf::HttpGet(url + "/api/manifest", manifest)) return 0;
+
+  static const std::string version_prefix = "VERSION ";
+  int version = 0;
+  for (const auto& line : SplitLines(manifest)) {
+    if (line.compare(0, version_prefix.size(), version_prefix) == 0) {
+      version = std::atoi(line.c_str() + version_prefix.size());
+      break;
+    }
+  }
+  if (version == 0 || version == g_dev_version) return 0;
+
+  bool changed = false;
+  for (const auto& line : SplitLines(manifest)) {
+    std::string path, hash;
+    if (!ParseFileLine(line, path, hash)) continue;
+    if (g_dev_hashes[path] == hash) continue;
+
+    std::string body;
+    if (!bmf::HttpGet(url + "/api/file/" + path, body)) continue;
+    if (bmf::WriteDevFile(path, body)) {
+      g_dev_hashes[path] = hash;
+      changed = true;
+    }
+  }
+
+  g_dev_version = version;
+  if (changed) g_host->Reload();
+  lua_pushinteger(L, version);
   return 1;
 }
 
@@ -381,6 +454,23 @@ void Host::SetupLuaGlobals() {
 #endif
   lua_setfield(lua_, -2, "is_android");
 
+  std::string dev_url = ReadFileText(
+#ifdef BMF_ANDROID
+      "dev_url.txt"
+#else
+      asset_dir_ + "/dev_url.txt"
+#endif
+  );
+  while (!dev_url.empty() &&
+         (dev_url.back() == '\n' || dev_url.back() == '\r' || dev_url.back() == ' '))
+    dev_url.pop_back();
+  lua_pushstring(lua_, dev_url.c_str());
+  lua_setfield(lua_, -2, "dev_url");
+  lua_pushstring(lua_, "bmf");
+  lua_setfield(lua_, -2, "app_id");
+
+  lua_pushcfunction(lua_, LuaDevPoll);
+  lua_setfield(lua_, -2, "dev_poll");
   lua_pushcfunction(lua_, LuaCreateContext);
   lua_setfield(lua_, -2, "create_context");
   lua_pushcfunction(lua_, LuaLoadFont);
@@ -554,10 +644,26 @@ void Host::UpdateEntryScript() {
 void Host::Run() {
   running_ = true;
   Uint32 frames = 0;
+  Uint32 last_tick = SDL_GetTicks();
   ApplyViewport();
 
   while (running_) {
     PumpEvents();
+
+    const Uint32 now = SDL_GetTicks();
+    if (now - last_tick >= 1000) {
+      last_tick = now;
+      lua_getglobal(lua_, "bmf_on_tick");
+      if (lua_isfunction(lua_, -1)) {
+        if (lua_pcall(lua_, 0, 0, 0) != LUA_OK) {
+          SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "bmf_on_tick failed: %s",
+                      lua_tostring(lua_, -1));
+          lua_pop(lua_, 1);
+        }
+      } else {
+        lua_pop(lua_, 1);
+      }
+    }
     Rml::Context* context = Rml::GetContext("main");
     if (context) {
       context->Update();

@@ -1,0 +1,19 @@
+<rml>
+  <head>
+    <title>__APP_NAME__</title>
+    <link type="text/rcss" href="ui.rcss" />
+  </head>
+  <body>
+    <div id="shell">
+      <h1>__APP_NAME__</h1>
+      <p id="greet">Hello!</p>
+      <p>Count: <span id="count">0</span></p>
+      <label>Your name: <input id="name" type="text" value="world" /></label>
+      <div class="row">
+        <button id="inc">Increment</button>
+        <button id="reset">Reset</button>
+      </div>
+      <p class="hint">Edit app/ then save — the app reloads instantly.</p>
+    </div>
+  </body>
+</rml>

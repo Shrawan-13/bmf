@@ -1,0 +1,10 @@
+[app]
+name = "__APP_NAME__"
+id = "__APP_ID__"
+version = "0.1.0"
+
+[dev]
+port = 8787
+# The app connects to this URL when it starts in dev mode. Leave empty to use
+# the QR-code dev-connect screen inside the app.
+url = ""
