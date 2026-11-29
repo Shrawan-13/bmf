@@ -58,9 +58,13 @@ target_compile_definitions(main PRIVATE
   BMF_FONT_PATH="LatoLatin-Regular.ttf"
 )
 
+find_library(BMF_ICONV_LIBRARY NAMES iconv)
 target_link_libraries(main PRIVATE
   SDL3::SDL3
   RmlUi::RmlUi
   RmlUi::Lua
   bmf_luajit
 )
+if(BMF_ICONV_LIBRARY)
+  target_link_libraries(main PRIVATE "${BMF_ICONV_LIBRARY}")
+endif()
