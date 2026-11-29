@@ -19,7 +19,10 @@ extern "C" {
 }
 
 #include <SDL3/SDL_iostream.h>
-#ifndef BMF_ANDROID
+#ifdef BMF_ANDROID
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#else
 #include <SDL3/SDL_opengl.h>
 #endif
 
@@ -283,6 +286,29 @@ int LuaLoadFont(lua_State* L) {
   return 1;
 }
 
+#ifdef BMF_ANDROID
+extern "C" JNIEXPORT void JNICALL
+Java_com_shrawan13_bmf_BmfActivity_onDevUrl(JNIEnv* env, jclass, jstring url) {
+  if (!g_host || !url) return;
+  const char* chars = env->GetStringUTFChars(url, nullptr);
+  g_host->SetDevUrl(chars ? chars : "");
+  if (chars) env->ReleaseStringUTFChars(url, chars);
+}
+#endif
+
+int LuaScanQr(lua_State* L) {
+  (void)L;
+#ifdef BMF_ANDROID
+  JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+  if (!env || !activity) return 0;
+  jclass cls = env->GetObjectClass(activity);
+  jmethodID method = env->GetMethodID(cls, "scanDevUrl", "()V");
+  if (method) env->CallVoidMethod(activity, method);
+#endif
+  return 0;
+}
+
 int LuaDevPoll(lua_State* L) {
   const char* url_ptr = luaL_optstring(L, 1, nullptr);
   if (!url_ptr || url_ptr[0] == '\0') return 0;
@@ -464,6 +490,22 @@ void Host::SetupLuaGlobals() {
   while (!dev_url.empty() &&
          (dev_url.back() == '\n' || dev_url.back() == '\r' || dev_url.back() == ' '))
     dev_url.pop_back();
+#ifdef BMF_ANDROID
+  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
+    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+      jclass cls = env->GetObjectClass(activity);
+      jmethodID getter = env->GetMethodID(cls, "getDevUrl", "()Ljava/lang/String;");
+      if (getter) {
+        jstring value = static_cast<jstring>(env->CallObjectMethod(activity, getter));
+        if (value) {
+          const char* chars = env->GetStringUTFChars(value, nullptr);
+          if (chars) dev_url = chars;
+          env->ReleaseStringUTFChars(value, chars);
+        }
+      }
+    }
+  }
+#endif
   lua_pushstring(lua_, dev_url.c_str());
   lua_setfield(lua_, -2, "dev_url");
   lua_pushstring(lua_, "bmf");
@@ -471,6 +513,8 @@ void Host::SetupLuaGlobals() {
 
   lua_pushcfunction(lua_, LuaDevPoll);
   lua_setfield(lua_, -2, "dev_poll");
+  lua_pushcfunction(lua_, LuaScanQr);
+  lua_setfield(lua_, -2, "scan_qr");
   lua_pushcfunction(lua_, LuaCreateContext);
   lua_setfield(lua_, -2, "create_context");
   lua_pushcfunction(lua_, LuaLoadFont);
@@ -600,6 +644,16 @@ void Host::Reload() {
     lua_pop(lua_, 1);
     return;
   }
+}
+
+void Host::SetDevUrl(const std::string& url) {
+  if (!lua_) return;
+  lua_getglobal(lua_, "bmf");
+  lua_pushstring(lua_, url.c_str());
+  lua_setfield(lua_, -2, "dev_url");
+  lua_pop(lua_, 1);
+  SDL_Log("[bmf] dev url set to %s", url.c_str());
+  Reload();
 }
 
 bool Host::InstallBundle(const std::string& directory) {

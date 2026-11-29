@@ -39,6 +39,12 @@ name_input:AddEventListener("change", function()
   sync()
 end)
 
+if doc:GetElementById("devscan") then
+  doc:GetElementById("devscan"):AddEventListener("click", function()
+    if bmf.scan_qr then bmf.scan_qr() end
+  end)
+end
+
 sync()
 
 -- Called by the host once per second. Connects to `bmf dev` over LAN, device

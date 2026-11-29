@@ -12,6 +12,7 @@
       <div class="row">
         <button id="inc">Increment</button>
         <button id="reset">Reset</button>
+        <button id="devscan">Connect Dev</button>
       </div>
       <p class="hint">Edit app/ then save — the app reloads instantly.</p>
     </div>

@@ -26,6 +26,7 @@ public:
   // Called from Lua via the `bmf` table.
   void Reload();
   bool InstallBundle(const std::string& directory);
+  void SetDevUrl(const std::string& url);
 
   // Called from the Lua bootstrap to read/write framework state.
   lua_State* LuaState() const { return lua_; }
