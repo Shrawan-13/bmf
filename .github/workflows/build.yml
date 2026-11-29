@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+env:
+  VCPKG_COMMIT: ba33ef1a2fb3c6519e819cd767bb8fd1677f1323
+
 jobs:
   build:
     strategy:
@@ -21,16 +24,44 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
-            libxinerama-dev libxcursor-dev libxi-dev xvfb \
+            libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev \
+            libegl-dev libudev-dev xvfb \
             autoconf autoconf-archive automake libtool libltdl-dev
+
+      - name: Cache vcpkg packages
+        id: vcpkg-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/vcpkg/installed
+            ${{ runner.temp }}/vcpkg/downloads
+            ${{ runner.temp }}/vcpkg/vcpkg
+          key: ${{ runner.os }}-vcpkg-${{ env.VCPKG_COMMIT }}-v1
+
+      - name: Cache CMake FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: ${{ runner.os }}-cmake-deps-${{ hashFiles('CMakeLists.txt') }}
 
       - name: Bootstrap vcpkg
         shell: bash
+        env:
+          VCPKG_ROOT: ${{ runner.temp }}/vcpkg
         run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
-          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh"
-          echo "CMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
-          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          mkdir -p "$VCPKG_ROOT"
+          if [ ! -d "$VCPKG_ROOT/.git" ]; then
+            git -C "$VCPKG_ROOT" init -q
+            git -C "$VCPKG_ROOT" remote add origin https://github.com/microsoft/vcpkg.git
+            git -C "$VCPKG_ROOT" fetch --depth 1 origin "$VCPKG_COMMIT"
+            git -C "$VCPKG_ROOT" checkout -q FETCH_HEAD
+          fi
+          if [ ! -x "$VCPKG_ROOT/vcpkg" ]; then
+            "$VCPKG_ROOT/bootstrap-vcpkg.sh"
+          fi
+          echo "CMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" >> "$GITHUB_ENV"
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
 
       - name: Install vcpkg dependencies
         shell: bash
