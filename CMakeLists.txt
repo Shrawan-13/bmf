@@ -11,11 +11,23 @@ include(FetchContent)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 
+# vcpkg exposes LuaJIT through pkg-config, which is the most reliable way to
+# locate both its headers and its library across triplets.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(LUAJIT QUIET luajit)
+endif()
+
 find_path(BMF_LUAJIT_INCLUDE_DIR NAMES luajit.h lua.h
-  PATH_SUFFIXES luajit luajit-2.1)
-find_library(BMF_LUAJIT_LIBRARY NAMES luajit lua51)
+  HINTS ${LUAJIT_INCLUDE_DIRS}
+  PATH_SUFFIXES luajit luajit-2.0 luajit-2.1)
+find_library(BMF_LUAJIT_LIBRARY
+  NAMES luajit lua51 libluajit-5.1.a libluajit.a liblua51.a
+  HINTS ${LUAJIT_LIBRARY_DIRS})
 if(NOT BMF_LUAJIT_INCLUDE_DIR OR NOT BMF_LUAJIT_LIBRARY)
-  message(FATAL_ERROR "LuaJIT not found. Install it with vcpkg: vcpkg install luajit")
+  message(FATAL_ERROR
+    "LuaJIT not found (include='${BMF_LUAJIT_INCLUDE_DIR}', "
+    "library='${BMF_LUAJIT_LIBRARY}'). Install it with vcpkg: vcpkg install luajit")
 endif()
 
 add_library(bmf_luajit UNKNOWN IMPORTED)
@@ -23,6 +35,11 @@ set_target_properties(bmf_luajit PROPERTIES
   IMPORTED_LOCATION "${BMF_LUAJIT_LIBRARY}"
   INTERFACE_INCLUDE_DIRECTORIES "${BMF_LUAJIT_INCLUDE_DIR}"
 )
+
+# RmlUi ships its own FindLuaJIT.cmake; seed its cache so it uses the same
+# installation instead of searching independently.
+set(LUAJIT_INCLUDE_DIR "${BMF_LUAJIT_INCLUDE_DIR}" CACHE PATH "" FORCE)
+set(LUAJIT_LIBRARY "${BMF_LUAJIT_LIBRARY}" CACHE FILEPATH "" FORCE)
 
 # Build RmlUi from source so its Lua plugin is linked against LuaJIT specifically.
 set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
