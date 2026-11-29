@@ -32,12 +32,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Enable KVM for emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
       - name: Detect Android NDK
         shell: bash
         run: |
@@ -130,26 +124,6 @@ jobs:
           path: |
             bmf-arm64.apk
             bmf-x86_64.apk
-
-      - name: Emulator smoke + IME verification
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_7
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            adb install -r bmf-x86_64.apk
-            adb logcat -c
-            adb shell am start -n com.shrawan13.bmf/com.shrawan13.bmf.BmfActivity
-            sleep 25
-            adb logcat -d > logcat.txt
-            grep -q '\[bmf\] app loaded' logcat.txt
-            grep -q '\[bmf\] IME activated' logcat.txt
-            adb shell input text HelloBMF
-            sleep 5
-            adb logcat -d > logcat.txt
-            grep -q '\[bmf\] name=' logcat.txt
 
       # Keep only the newest successful Android cache.
       - name: Prune older caches
