@@ -1,7 +1,10 @@
 package com.shrawan13.bmf;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 
@@ -43,6 +46,29 @@ public class BmfActivity extends SDLActivity {
         integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
         integrator.setBeepEnabled(false);
         integrator.initiateScan();
+    }
+
+    private final BroadcastReceiver devUrlReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String url = intent.getStringExtra("url");
+            if (url != null) {
+                setDevUrl(url);
+                onDevUrl(url);
+            }
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        registerReceiver(devUrlReceiver, new IntentFilter("bmf.dev.url"));
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterReceiver(devUrlReceiver);
+        super.onPause();
     }
 
     @Override
