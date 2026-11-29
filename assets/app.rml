@@ -5,7 +5,7 @@
   </head>
   <body>
     <div id="shell">
-      <h1>BMF &mdash; Lua-driven UI</h1>
+      <h1>BMF — Lua-driven UI</h1>
       <p id="greet">Hello!</p>
       <p>Count: <span id="count">0</span></p>
 

@@ -1,3 +1,5 @@
+/* RmlUi does not auto-size <body> to the context. Without this, percentage
+   widths resolve against zero and the whole UI collapses into a corner. */
 body {
   width: 100%;
   height: 100%;
@@ -6,6 +8,9 @@ body {
   color: #e8ecf4;
   background-color: #14171f;
 }
+
+/* We don't load RmlUi's sample rml.rcss, so declare block layout ourselves. */
+div, p, h1, label { display: block; }
 
 #shell {
   position: absolute;

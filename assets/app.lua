@@ -58,10 +58,6 @@ end)
 
 sync()
 
--- On Android, focus the text field at startup so the soft keyboard / IME path
--- is exercised (and verifiable in CI via logcat).
-if bmf.is_android then name_input:Focus() end
-
 -- Called by the host once per second: pull changed files from `bmf dev`.
 function bmf_on_tick()
   if bmf.dev_poll then bmf.dev_poll(bmf.dev_url) end
