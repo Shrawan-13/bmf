@@ -579,7 +579,12 @@ void Host::PumpEvents() {
     Rml::Context* context = Rml::GetContext("main");
     switch (event.type) {
       case SDL_EVENT_QUIT:
+#ifndef BMF_ANDROID
+        // On Android, SDL emits QUIT when the activity goes to the background.
+        // Exiting here kills the native thread permanently, so hot reload and
+        // rendering never resume when the app returns to the foreground.
         running_ = false;
+#endif
         break;
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         running_ = false;
