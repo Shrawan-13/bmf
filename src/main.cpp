@@ -4,7 +4,12 @@
 
 #include <string_view>
 
+#ifdef BMF_ANDROID
+// SDLActivity dlsym()s "SDL_main" from libmain.so.
+extern "C" int SDL_main(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
   bool smoke_test = false;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
