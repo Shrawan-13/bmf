@@ -55,6 +55,8 @@ private:
   std::string asset_dir_;
   std::string active_dir_;  // OTA-selected directory; empty = built-in assets.
   std::string entry_script_;
+  std::string pending_dev_url_;
+  bool has_pending_dev_url_ = false;
 
   std::filesystem::file_time_type last_reload_time_{};
   Uint64 last_watch_tick_ = 0;

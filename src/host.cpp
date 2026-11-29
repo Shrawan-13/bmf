@@ -698,13 +698,10 @@ void Host::Reload() {
 }
 
 void Host::SetDevUrl(const std::string& url) {
-  if (!lua_) return;
-  lua_getglobal(lua_, "bmf");
-  lua_pushstring(lua_, url.c_str());
-  lua_setfield(lua_, -2, "dev_url");
-  lua_pop(lua_, 1);
-  SDL_Log("[bmf] dev url set to %s", url.c_str());
-  Reload();
+  // Called from the Android UI thread: never touch Lua here. The render loop
+  // picks this up and applies it on the Lua/SDL thread.
+  pending_dev_url_ = url;
+  has_pending_dev_url_ = true;
 }
 
 bool Host::InstallBundle(const std::string& directory) {
@@ -754,6 +751,16 @@ void Host::Run() {
 
   while (running_) {
     PumpEvents();
+
+    if (has_pending_dev_url_) {
+      has_pending_dev_url_ = false;
+      SDL_Log("[bmf] dev url set to %s", pending_dev_url_.c_str());
+      lua_getglobal(lua_, "bmf");
+      lua_pushstring(lua_, pending_dev_url_.c_str());
+      lua_setfield(lua_, -2, "dev_url");
+      lua_pop(lua_, 1);
+      Reload();
+    }
 
     const Uint32 now = SDL_GetTicks();
     if (now - last_tick >= 1000) {
