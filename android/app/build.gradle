@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId 'com.shrawan13.bmf'
-        minSdk 24
+        minSdk 34
         targetSdk 36
         versionCode 1
         versionName '1.0'
@@ -24,6 +24,7 @@ android {
                 arguments "-DCMAKE_TOOLCHAIN_FILE=${vcpkgRoot}/scripts/buildsystems/vcpkg.cmake",
                           "-DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=${ndkToolchain}",
                           "-DVCPKG_TARGET_TRIPLET=${vcpkgTriplet}",
+                          "-DANDROID_PLATFORM=android-34",
                           "-DANDROID_STL=c++_shared"
             }
         }
