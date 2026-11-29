@@ -561,6 +561,12 @@ void Host::Run() {
     Rml::Context* context = Rml::GetContext("main");
     if (context) {
       context->Update();
+      if (!logged_first_frame_) {
+        logged_first_frame_ = true;
+        SDL_Log("[bmf] first frame: docs=%d dims=%dx%d",
+                context->GetNumDocuments(), context->GetDimensions().x,
+                context->GetDimensions().y);
+      }
 #ifdef BMF_ANDROID
       SDL_SetRenderDrawColor(sdl_renderer_, 20, 23, 30, 255);
       SDL_RenderClear(sdl_renderer_);

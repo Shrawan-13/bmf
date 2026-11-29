@@ -47,6 +47,7 @@ private:
   int height_ = 0;
   bool smoke_test_ = false;
   bool running_ = false;
+  bool logged_first_frame_ = false;
 
   std::string asset_dir_;
   std::string active_dir_;  // OTA-selected directory; empty = built-in assets.

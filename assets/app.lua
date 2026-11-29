@@ -18,6 +18,7 @@ ctx:UnloadAllDocuments()
 local doc = ctx:LoadDocument("app.rml")
 if not doc then error("could not load app.rml") end
 doc:Show()
+print("[bmf] doc loaded: " .. tostring(doc) .. " docs=" .. tostring(ctx.documents and #ctx.documents or "?"))
 
 local function sync()
   doc:GetElementById("count").inner_rml = tostring(state.count)

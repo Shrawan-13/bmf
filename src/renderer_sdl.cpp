@@ -18,6 +18,15 @@ Rml::CompiledGeometryHandle SdlRenderer::CompileGeometry(
   }
   mesh.indices.assign(indices.begin(), indices.end());
 
+  static bool logged = false;
+  if (!logged) {
+    logged = true;
+    const auto& v = vertices.empty() ? Rml::Vertex{} : vertices[0];
+    SDL_Log("[bmf] first geometry: %zu verts, %zu idx, color=%d,%d,%d,%d",
+            vertices.size(), indices.size(), int(v.colour.red),
+            int(v.colour.green), int(v.colour.blue), int(v.colour.alpha));
+  }
+
   const Rml::CompiledGeometryHandle handle = next_geometry_++;
   meshes_[handle] = std::move(mesh);
   return handle;
@@ -28,6 +37,14 @@ void SdlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
                                  Rml::TextureHandle texture) {
   const auto it = meshes_.find(geometry);
   if (it == meshes_.end()) return;
+
+  static int render_calls = 0;
+  if (render_calls++ == 0) {
+    SDL_Log("[bmf] first RenderGeometry: idx=%d texture=%llu trans=%f,%f",
+            it->second.index_count,
+            static_cast<unsigned long long>(texture), double(translation.x),
+            double(translation.y));
+  }
 
   SDL_Texture* sdl_texture = nullptr;
   if (texture != 0) {
