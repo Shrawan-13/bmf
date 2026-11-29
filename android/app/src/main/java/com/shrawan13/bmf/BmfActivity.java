@@ -1,16 +1,13 @@
 package com.shrawan13.bmf;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import org.libsdl.app.SDLActivity;
-
-import com.journeyapps.barcodescanner.ScanContract;
-import com.journeyapps.barcodescanner.ScanOptions;
 
 /**
  * SDL3 is linked statically into libmain.so, so the default SDLActivity's
@@ -22,22 +19,9 @@ public class BmfActivity extends SDLActivity {
     private static final String PREFS = "bmf_dev";
     private static final String KEY_URL = "dev_url";
 
-    private ActivityResultLauncher<ScanOptions> barcodeLauncher;
-
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
-    }
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        barcodeLauncher = registerForActivityResult(new ScanContract(), result -> {
-            if (result.getContents() != null) {
-                setDevUrl(result.getContents().trim());
-                onDevUrl(result.getContents().trim());
-            }
-        });
-        super.onCreate(savedInstanceState);
     }
 
     public static native void onDevUrl(String url);
@@ -54,10 +38,22 @@ public class BmfActivity extends SDLActivity {
 
     /** Called from Lua via bmf.scan_qr(). */
     public void scanDevUrl() {
-        ScanOptions options = new ScanOptions();
-        options.setPrompt("Scan the bmf dev server QR code");
-        options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
-        options.setBeepEnabled(false);
-        barcodeLauncher.launch(options);
+        IntentIntegrator integrator = new IntentIntegrator(this);
+        integrator.setPrompt("Scan the bmf dev server QR code");
+        integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
+        integrator.setBeepEnabled(false);
+        integrator.initiateScan();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (result != null && result.getContents() != null) {
+            String url = result.getContents().trim();
+            setDevUrl(url);
+            onDevUrl(url);
+        } else {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
     }
 }
