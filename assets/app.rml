@@ -14,6 +14,7 @@
       <div class="row">
         <button id="inc">Increment</button>
         <button id="reset">Reset</button>
+        <button id="devscan">Connect Dev</button>
       </div>
 
       <p class="hint">Loaded from <span id="source">?</span></p>

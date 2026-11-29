@@ -1,21 +1,21 @@
 body {
   font-family: LatoLatin;
-  font-size: 18px;
+  font-size: 18dp;
   color: #e8ecf4;
   background-color: #14171f;
-  padding: 32px;
+  padding: 24dp;
 }
 
-#shell { max-width: 640px; margin: 0 auto; }
-h1 { font-size: 30px; color: #7dd3fc; margin-bottom: 16px; }
-p { margin: 8px 0; }
-.row { display: flex; gap: 12px; margin-top: 20px; }
+#shell { max-width: 640dp; margin: 0 auto; }
+h1 { font-size: 30dp; color: #7dd3fc; margin-bottom: 16dp; }
+p { margin: 8dp 0; }
+.row { display: flex; gap: 12dp; margin-top: 20dp; }
 
 button {
   background-color: #2563eb;
   color: white;
-  padding: 10px 18px;
-  border-radius: 6px;
+  padding: 10dp 18dp;
+  border-radius: 6dp;
   cursor: pointer;
 }
 button:hover { background-color: #3b82f6; }
@@ -23,10 +23,10 @@ button:hover { background-color: #3b82f6; }
 input[type="text"] {
   background-color: #1f2430;
   color: white;
-  border: 1px #3a4256;
-  padding: 8px 10px;
-  border-radius: 4px;
+  border: 1dp #3a4256;
+  padding: 8dp 10dp;
+  border-radius: 4dp;
 }
 input[type="text"]:focus { border-color: #7dd3fc; }
 
-.hint { font-size: 13px; color: #8b95a8; margin-top: 24px; }
+.hint { font-size: 13dp; color: #8b95a8; margin-top: 24dp; }

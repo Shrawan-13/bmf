@@ -49,6 +49,13 @@ name_input:AddEventListener("change", function()
   print("[bmf] name=" .. state.name)
 end)
 
+doc:GetElementById("shell").style["padding-top"] =
+  tostring(bmf.safe_top or 0) .. "dp"
+
+doc:GetElementById("devscan"):AddEventListener("click", function()
+  if bmf.scan_qr then bmf.scan_qr() end
+end)
+
 sync()
 
 -- On Android, focus the text field at startup so the soft keyboard / IME path

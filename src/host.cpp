@@ -40,6 +40,7 @@ namespace {
 
 Host* g_host = nullptr;
 SDL_Window* g_window = nullptr;
+float g_dp_ratio = 1.0f;
 
 class BmfSystemInterface final : public Rml::SystemInterface {
 public:
@@ -271,7 +272,10 @@ int LuaCreateContext(lua_State* L) {
   const int width = static_cast<int>(luaL_checkinteger(L, 2));
   const int height = static_cast<int>(luaL_checkinteger(L, 3));
   Rml::Context* context = Rml::GetContext(name);
-  if (!context) context = Rml::CreateContext(name, {width, height});
+  if (!context) {
+    context = Rml::CreateContext(name, {width, height});
+    if (context) context->SetDensityIndependentPixelRatio(g_dp_ratio);
+  }
   SDL_Log("[bmf] create_context(%s, %dx%d) -> %p", name, width, height,
           static_cast<void*>(context));
   lua_pushboolean(L, context != nullptr);
@@ -391,7 +395,15 @@ bool Host::Init(int width, int height, bool smoke_test) {
   g_window = window_;
 #ifdef BMF_ANDROID
   SDL_GetWindowSize(window_, &width_, &height_);
+  dp_ratio_ = SDL_GetWindowPixelDensity(window_);
+  SDL_Rect safe{};
+  if (SDL_GetWindowSafeArea(window_, &safe) && dp_ratio_ > 0.0f)
+    safe_top_ = static_cast<float>(safe.y) / dp_ratio_;
+#else
+  dp_ratio_ = SDL_GetWindowDisplayScale(window_);
 #endif
+  if (dp_ratio_ <= 0.0f) dp_ratio_ = 1.0f;
+  g_dp_ratio = dp_ratio_;
   if (!window_) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateWindow failed: %s",
                  SDL_GetError());
@@ -515,6 +527,10 @@ void Host::SetupLuaGlobals() {
   lua_setfield(lua_, -2, "dev_url");
   lua_pushstring(lua_, "bmf");
   lua_setfield(lua_, -2, "app_id");
+  lua_pushnumber(lua_, dp_ratio_);
+  lua_setfield(lua_, -2, "scale");
+  lua_pushnumber(lua_, safe_top_);
+  lua_setfield(lua_, -2, "safe_top");
 
   lua_pushcfunction(lua_, LuaDevPoll);
   lua_setfield(lua_, -2, "dev_poll");
@@ -598,6 +614,27 @@ void Host::PumpEvents() {
         break;
       case SDL_EVENT_TEXT_INPUT:
         if (context) context->ProcessTextInput(Rml::String(event.text.text));
+        break;
+      case SDL_EVENT_FINGER_MOTION:
+        if (context)
+          context->ProcessTouchMove(
+              {{event.tfinger.fingerID,
+                {event.tfinger.x * width_, event.tfinger.y * height_}}},
+              KeyModifiers(SDL_GetModState()));
+        break;
+      case SDL_EVENT_FINGER_DOWN:
+        if (context)
+          context->ProcessTouchStart(
+              {{event.tfinger.fingerID,
+                {event.tfinger.x * width_, event.tfinger.y * height_}}},
+              KeyModifiers(SDL_GetModState()));
+        break;
+      case SDL_EVENT_FINGER_UP:
+        if (context)
+          context->ProcessTouchEnd(
+              {{event.tfinger.fingerID,
+                {event.tfinger.x * width_, event.tfinger.y * height_}}},
+              KeyModifiers(SDL_GetModState()));
         break;
       default:
         break;

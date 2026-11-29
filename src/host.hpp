@@ -46,6 +46,8 @@ private:
 
   int width_ = 0;
   int height_ = 0;
+  float dp_ratio_ = 1.0f;
+  float safe_top_ = 0.0f;
   bool smoke_test_ = false;
   bool running_ = false;
   bool logged_first_frame_ = false;
