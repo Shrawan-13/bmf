@@ -773,7 +773,7 @@ void Host::Run() {
         float sx = 1.f, sy = 1.f;
         int lw = 0, lh = 0;
         SDL_GetRenderScale(sdl_renderer_, &sx, &sy);
-        SDL_LogicalPresentationMode mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+        SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
         SDL_GetRenderLogicalPresentation(sdl_renderer_, &lw, &lh, &mode);
         SDL_Log("[bmf] first frame: docs=%d dims=%dx%d dp=%f safe=%f "
                 "render_scale=%f,%f logical=%dx%d mode=%d",
