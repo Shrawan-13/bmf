@@ -589,6 +589,10 @@ void Host::PumpEvents() {
         if (context) context->SetDimensions({width_, height_});
         ApplyViewport();
         break;
+#ifndef BMF_ANDROID
+      // On Android, SDL synthesizes mouse events from touches. Handling both
+      // sends duplicate touches into RmlUi ("touch start for an already
+      // started touch"), so the finger events below are authoritative.
       case SDL_EVENT_MOUSE_MOTION:
         if (context)
           context->ProcessMouseMove(static_cast<int>(event.motion.x),
@@ -611,6 +615,7 @@ void Host::PumpEvents() {
               Rml::Vector2f{event.wheel.x * -16.0f, event.wheel.y * -16.0f},
               KeyModifiers(SDL_GetModState()));
         break;
+#endif
       case SDL_EVENT_KEY_DOWN:
         if (context && !event.key.repeat)
           context->ProcessKeyDown(MapKey(event.key.key),
