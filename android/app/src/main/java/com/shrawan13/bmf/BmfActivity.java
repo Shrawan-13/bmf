@@ -9,8 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 
 import org.libsdl.app.SDLActivity;
 
-import com.google.zxing.client.android.ScanContract;
-import com.google.zxing.client.android.ScanOptions;
+import com.journeyapps.barcodescanner.ScanContract;
+import com.journeyapps.barcodescanner.ScanOptions;
 
 /**
  * SDL3 is linked statically into libmain.so, so the default SDLActivity's
