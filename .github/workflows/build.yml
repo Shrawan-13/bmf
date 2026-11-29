@@ -7,6 +7,10 @@ on:
 env:
   VCPKG_COMMIT: ba33ef1a2fb3c6519e819cd767bb8fd1677f1323
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   build:
     strategy:
@@ -17,6 +21,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Compute cache keys
+        shell: bash
+        run: |
+          echo "VCPKG_CACHE_KEY=${{ runner.os }}-vcpkg-${VCPKG_COMMIT}-v1" >> "$GITHUB_ENV"
+          echo "DEPS_CACHE_KEY=${{ runner.os }}-cmake-deps-${{ hashFiles('CMakeLists.txt') }}" >> "$GITHUB_ENV"
 
       - name: Install system libraries (Linux)
         if: runner.os == 'Linux'
@@ -37,13 +47,13 @@ jobs:
             ${{ runner.temp }}/vcpkg/installed
             ${{ runner.temp }}/vcpkg/downloads
             ${{ runner.temp }}/vcpkg/vcpkg
-          key: ${{ runner.os }}-vcpkg-${{ env.VCPKG_COMMIT }}-v1
+          key: ${{ env.VCPKG_CACHE_KEY }}
 
       - name: Cache CMake FetchContent sources
         uses: actions/cache@v4
         with:
           path: build/_deps
-          key: ${{ runner.os }}-cmake-deps-${{ hashFiles('CMakeLists.txt') }}
+          key: ${{ env.DEPS_CACHE_KEY }}
 
       - name: Bootstrap vcpkg
         shell: bash
@@ -87,3 +97,25 @@ jobs:
           name: bmf-${{ matrix.os }}
           path: build/bmf
           if-no-files-found: warn
+
+      # Only the newest successful cache per OS is kept. Older caches for the
+      # same prefix are deleted so the repo doesn't accumulate stale entries.
+      - name: Prune older caches
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate repos/$GITHUB_REPOSITORY/actions/caches \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' > /tmp/caches.tsv || exit 0
+          prefix="${{ runner.os }}-"
+          while IFS=$'\t' read -r id key; do
+            case "$key" in
+              "${prefix}"vcpkg-*|"${prefix}"cmake-deps-*)
+                if [ "$key" != "$VCPKG_CACHE_KEY" ] && [ "$key" != "$DEPS_CACHE_KEY" ]; then
+                  echo "Deleting stale cache: $key"
+                  gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+                fi
+                ;;
+            esac
+          done < /tmp/caches.tsv
