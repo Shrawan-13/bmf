@@ -57,7 +57,19 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ${{ runner.temp }}/gradle-*
+            android/app/.cxx
+            android/app/build
           key: ${{ env.ANDROID_GRADLE_CACHE_KEY }}
+
+      - name: Cache SDL / RmlUi sources
+        id: source-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/sdl
+            ${{ runner.temp }}/rmlui
+          key: AndroidDeps-sdl-${{ env.SDL_VERSION }}-rmlui-${{ env.RMLUI_VERSION }}
 
       - name: Bootstrap vcpkg
         shell: bash
@@ -74,6 +86,7 @@ jobs:
           echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
 
       - name: Install Android dependencies
+        if: steps.android-vcpkg-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           for triplet in arm64-android x64-android; do
@@ -83,19 +96,23 @@ jobs:
       - name: Install Gradle
         shell: bash
         run: |
-          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
-          unzip -q /tmp/gradle.zip -d "$RUNNER_TEMP"
+          if [ ! -x "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+            curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+            unzip -q /tmp/gradle.zip -d "$RUNNER_TEMP"
+          fi
           echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
 
       - name: Prepare SDL Java glue and font
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/sdl"
-          curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-${SDL_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/sdl" --strip-components=1
+          if [ "${{ steps.source-cache.outputs.cache-hit }}" != 'true' ]; then
+            mkdir -p "$RUNNER_TEMP/sdl"
+            curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-${SDL_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/sdl" --strip-components=1
+            mkdir -p "$RUNNER_TEMP/rmlui"
+            curl -fsSL "https://github.com/mikke89/RmlUi/archive/refs/tags/${RMLUI_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/rmlui" --strip-components=1
+          fi
           mkdir -p android/app/src/main/java/org/libsdl
           cp -r "$RUNNER_TEMP/sdl/android-project/app/src/main/java/org/libsdl/app" android/app/src/main/java/org/libsdl/
-          mkdir -p "$RUNNER_TEMP/rmlui"
-          curl -fsSL "https://github.com/mikke89/RmlUi/archive/refs/tags/${RMLUI_VERSION}.tar.gz" | tar xz -C "$RUNNER_TEMP/rmlui" --strip-components=1
           cp "$RUNNER_TEMP/rmlui/Samples/assets/LatoLatin-Regular.ttf" assets/
 
       - name: Build arm64 APK
