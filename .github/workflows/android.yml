@@ -24,7 +24,7 @@ jobs:
       - name: Compute cache keys
         shell: bash
         run: |
-          echo "ANDROID_VCPKG_CACHE_KEY=Android-vcpkg-${VCPKG_COMMIT}-v1" >> "$GITHUB_ENV"
+          echo "ANDROID_VCPKG_CACHE_KEY=Android-vcpkg-${VCPKG_COMMIT}-v2" >> "$GITHUB_ENV"
           echo "ANDROID_GRADLE_CACHE_KEY=Android-gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
