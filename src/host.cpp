@@ -25,6 +25,7 @@ namespace bmf {
 namespace {
 
 Host* g_host = nullptr;
+SDL_Window* g_window = nullptr;
 
 class BmfSystemInterface final : public Rml::SystemInterface {
 public:
@@ -35,13 +36,14 @@ public:
   bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
     const char* tag = "info";
     switch (type) {
-      case Rml::Log::Type::Error:
+      case Rml::Log::LT_ERROR:
+      case Rml::Log::LT_ASSERT:
         tag = "error";
         break;
-      case Rml::Log::Type::Warning:
+      case Rml::Log::LT_WARNING:
         tag = "warn";
         break;
-      case Rml::Log::Type::Debug:
+      case Rml::Log::LT_DEBUG:
         tag = "debug";
         break;
       default:
@@ -51,8 +53,12 @@ public:
     return true;
   }
 
-  void ActivateKeyboard(Rml::Vector2f, float) override { SDL_StartTextInput(); }
-  void DeactivateKeyboard() override { SDL_StopTextInput(); }
+  void ActivateKeyboard(Rml::Vector2f, float) override {
+    if (g_window) SDL_StartTextInput(g_window);
+  }
+  void DeactivateKeyboard() override {
+    if (g_window) SDL_StopTextInput(g_window);
+  }
 };
 
 class BmfFileInterface final : public Rml::FileInterface {
@@ -185,6 +191,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
 
   window_ = SDL_CreateWindow("BMF — Lua app framework", width_, height_,
                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+  g_window = window_;
   if (!window_) {
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateWindow failed: %s",
                  SDL_GetError());
@@ -226,7 +233,7 @@ bool Host::Init(int width, int height, bool smoke_test) {
   }
 
   last_reload_time_ = fs::last_write_time(asset_dir_ + "/app.lua");
-  SDL_StartTextInput();
+  SDL_StartTextInput(window_);
   return true;
 }
 
@@ -274,8 +281,7 @@ void Host::PumpEvents() {
         running_ = false;
         break;
       case SDL_EVENT_WINDOW_RESIZED:
-        width_ = event.window.width;
-        height_ = event.window.height;
+        SDL_GetWindowSize(window_, &width_, &height_);
         if (context) context->SetDimensions({width_, height_});
         ApplyViewport();
         break;
@@ -440,6 +446,7 @@ void Host::Shutdown() {
   if (window_) {
     SDL_DestroyWindow(window_);
     window_ = nullptr;
+    g_window = nullptr;
   }
   SDL_Quit();
 }

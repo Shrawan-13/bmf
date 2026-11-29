@@ -3,7 +3,6 @@
 #include <SDL3/SDL_opengl.h>
 
 #include <cstddef>
-#include <vector>
 
 namespace bmf {
 namespace {
@@ -28,17 +27,14 @@ std::vector<float> Interleave(Rml::Span<const Rml::Vertex> vertices) {
   return out;
 }
 
-void BindArrays(unsigned vbo) {
-  glBindBuffer(GL_ARRAY_BUFFER, vbo);
-  glEnableClientState(GL_VERTEX_ARRAY);
-  glVertexPointer(2, GL_FLOAT, kStride, reinterpret_cast<void*>(0));
+void BindArrays(const float* vertices) {
+  glVertexPointer(2, GL_FLOAT, kStride, vertices);
   glClientActiveTexture(GL_TEXTURE0);
+  glTexCoordPointer(2, GL_FLOAT, kStride, vertices + 2);
+  glColorPointer(4, GL_FLOAT, kStride, vertices + 4);
+  glEnableClientState(GL_VERTEX_ARRAY);
   glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-  glTexCoordPointer(2, GL_FLOAT, kStride,
-                    reinterpret_cast<void*>(2 * sizeof(float)));
   glEnableClientState(GL_COLOR_ARRAY);
-  glColorPointer(4, GL_FLOAT, kStride,
-                 reinterpret_cast<void*>(4 * sizeof(float)));
 }
 
 }  // namespace
@@ -53,10 +49,6 @@ bool GlRenderer::Initialise() {
 }
 
 void GlRenderer::Shutdown() {
-  for (auto& entry : meshes_) {
-    glDeleteBuffers(1, &entry.second.vbo);
-    glDeleteBuffers(1, &entry.second.ibo);
-  }
   meshes_.clear();
   for (auto& entry : textures_) glDeleteTextures(1, &entry.second);
   textures_.clear();
@@ -64,24 +56,9 @@ void GlRenderer::Shutdown() {
 
 Rml::CompiledGeometryHandle GlRenderer::CompileGeometry(
     Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
-  const std::vector<float> data = Interleave(vertices);
-
-  unsigned vbo = 0;
-  glGenBuffers(1, &vbo);
-  glBindBuffer(GL_ARRAY_BUFFER, vbo);
-  glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(float), data.data(),
-               GL_STATIC_DRAW);
-
-  unsigned ibo = 0;
-  glGenBuffers(1, &ibo);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-               static_cast<size_t>(indices.size()) * sizeof(int),
-               indices.data(), GL_STATIC_DRAW);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-
   const Rml::CompiledGeometryHandle handle = next_geometry_++;
-  meshes_[handle] = Mesh{vbo, ibo, static_cast<int>(indices.size())};
+  meshes_[handle] = Mesh{Interleave(vertices),
+                         std::vector<int>(indices.begin(), indices.end())};
   return handle;
 }
 
@@ -96,10 +73,9 @@ void GlRenderer::DrawMesh(const Mesh& mesh, Rml::Vector2f translation,
 
   glPushMatrix();
   glTranslatef(translation.x, translation.y, 0.0f);
-  BindArrays(mesh.vbo);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ibo);
-  glDrawElements(GL_TRIANGLES, mesh.index_count, GL_UNSIGNED_INT, nullptr);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+  BindArrays(mesh.vertices.data());
+  glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices.size()),
+                 GL_UNSIGNED_INT, mesh.indices.data());
   glPopMatrix();
 }
 
@@ -111,11 +87,7 @@ void GlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
 }
 
 void GlRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle geometry) {
-  const auto it = meshes_.find(geometry);
-  if (it == meshes_.end()) return;
-  glDeleteBuffers(1, &it->second.vbo);
-  glDeleteBuffers(1, &it->second.ibo);
-  meshes_.erase(it);
+  meshes_.erase(geometry);
 }
 
 Rml::TextureHandle GlRenderer::LoadTexture(Rml::Vector2i& texture_dimensions,
@@ -160,7 +132,7 @@ void GlRenderer::EnableScissorRegion(bool enable) {
 }
 
 void GlRenderer::SetScissorRegion(Rml::Rectanglei region) {
-  glScissor(region.x, region.y, region.width, region.height);
+  glScissor(region.Left(), region.Top(), region.Width(), region.Height());
 }
 
 void GlRenderer::SetTransform(const Rml::Matrix4f* transform) {

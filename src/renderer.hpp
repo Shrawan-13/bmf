@@ -3,12 +3,16 @@
 #include <RmlUi/Core/RenderInterface.h>
 
 #include <unordered_map>
+#include <vector>
 
 namespace bmf {
 
 // Minimal OpenGL render interface for RmlUi 6.3. This is the seed of the
 // framework's custom rendering engine: RmlUi emits geometry + textures,
 // this class turns them into GL draw calls.
+//
+// It deliberately uses client-side arrays (GL 1.1) instead of VBOs so that
+// it compiles against the OpenGL headers SDL exposes on macOS as well.
 class GlRenderer final : public Rml::RenderInterface {
 public:
   bool Initialise();
@@ -34,9 +38,8 @@ public:
 
 private:
   struct Mesh {
-    unsigned vbo = 0;
-    unsigned ibo = 0;
-    int index_count = 0;
+    std::vector<float> vertices;  // x, y, u, v, r, g, b, a
+    std::vector<int> indices;
   };
 
   void DrawMesh(const Mesh& mesh, Rml::Vector2f translation,
