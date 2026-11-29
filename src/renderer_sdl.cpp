@@ -1,5 +1,6 @@
 #include "renderer_sdl.hpp"
 
+#include <SDL3/SDL_log.h>
 #include <SDL3/SDL_render.h>
 
 namespace bmf {
@@ -40,8 +41,8 @@ void SdlRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry,
 
   static int render_calls = 0;
   if (render_calls++ == 0) {
-    SDL_Log("[bmf] first RenderGeometry: idx=%d texture=%llu trans=%f,%f",
-            it->second.index_count,
+    SDL_Log("[bmf] first RenderGeometry: idx=%zu texture=%llu trans=%f,%f",
+            it->second.indices.size(),
             static_cast<unsigned long long>(texture), double(translation.x),
             double(translation.y));
   }
