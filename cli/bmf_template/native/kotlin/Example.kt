@@ -1,5 +1,5 @@
-package com.example.generated
-
+// Put this object in your app's package (the `id` in bmf.toml, dots -> /)
+// and set BMF_KOTLIN_CLASS to "<your/package>/BmfKotlin" at build time.
 /**
  * Kotlin code in a bmf project is compiled into the app binary. Rebuild the
  * app when Kotlin changes (Lua/RML/RCSS changes hot-reload instead).

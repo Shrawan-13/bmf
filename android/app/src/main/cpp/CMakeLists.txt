@@ -57,6 +57,7 @@ add_library(main SHARED
 target_compile_definitions(main PRIVATE
   BMF_ANDROID
   BMF_FONT_PATH="LatoLatin-Regular.ttf"
+  BMF_KOTLIN_CLASS="com/shrawan13/bmf/BmfKotlin"
 )
 
 find_library(BMF_ICONV_LIBRARY NAMES iconv libiconv)

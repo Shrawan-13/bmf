@@ -56,6 +56,22 @@ doc:GetElementById("devscan"):AddEventListener("click", function()
   if bmf.scan_qr then bmf.scan_qr() end
 end)
 
+-- Kotlin bridge demo: bmf.kotlin(name, argsJson) -> resultJson.
+local kotlin_button = doc:GetElementById("kotlin")
+if kotlin_button then
+  kotlin_button:AddEventListener("click", function()
+    local args = '{"name":"' .. state.name .. '"}'
+    local out = bmf.kotlin("example.greet", args)
+    print("[bmf] kotlin example.greet -> " .. out)
+    local msg = out:match('"result"%s*:%s*"(.-)"')
+    if msg then
+      doc:GetElementById("greet").inner_rml = msg
+    else
+      doc:GetElementById("greet").inner_rml = out
+    end
+  end)
+end
+
 sync()
 
 -- Called by the host once per second: pull changed files from `bmf dev`.

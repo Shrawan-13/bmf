@@ -356,6 +356,64 @@ int LuaDevPoll(lua_State* L) {
   return 1;
 }
 
+// bmf.kotlin("example.greet", "{\"name\":\"Ada\"}") -> "{\"result\":\"...\"}"
+// Single JNI entry point (BmfKotlin.dispatch) for all Java/Kotlin modules, so
+// adding a Kotlin module never requires native changes beyond a rebuild.
+int LuaKotlin(lua_State* L) {
+  const char* name = luaL_checkstring(L, 1);
+  const char* args = luaL_optstring(L, 2, "{}");
+
+#ifdef BMF_ANDROID
+  JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  if (!env) {
+    lua_pushstring(L, "{\"error\":\"no JNIEnv\"}");
+    return 1;
+  }
+#ifndef BMF_KOTLIN_CLASS
+#define BMF_KOTLIN_CLASS "com/shrawan13/bmf/BmfKotlin"
+#endif
+  jclass cls = env->FindClass(BMF_KOTLIN_CLASS);
+  if (!cls) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    lua_pushstring(L, "{\"error\":\"BmfKotlin class not found\"}");
+    return 1;
+  }
+  jmethodID method = env->GetStaticMethodID(
+      cls, "dispatch", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  if (!method) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    lua_pushstring(L, "{\"error\":\"BmfKotlin.dispatch not found\"}");
+    return 1;
+  }
+  jstring jname = env->NewStringUTF(name);
+  jstring jargs = env->NewStringUTF(args);
+  jstring result = static_cast<jstring>(
+      env->CallStaticObjectMethod(cls, method, jname, jargs));
+  env->DeleteLocalRef(jname);
+  env->DeleteLocalRef(jargs);
+  if (env->ExceptionCheck()) {
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+    lua_pushstring(L, "{\"error\":\"Kotlin dispatch threw\"}");
+    return 1;
+  }
+  if (!result) {
+    lua_pushstring(L, "{}");
+    return 1;
+  }
+  const char* chars = env->GetStringUTFChars(result, nullptr);
+  lua_pushstring(L, chars ? chars : "{}");
+  if (chars) env->ReleaseStringUTFChars(result, chars);
+  env->DeleteLocalRef(result);
+  return 1;
+#else
+  (void)name;
+  (void)args;
+  lua_pushstring(L, "{\"error\":\"kotlin bridge is Android-only\"}");
+  return 1;
+#endif
+}
+
 int LuaReload(lua_State* L) {
   (void)L;
   g_host->Reload();
@@ -543,6 +601,8 @@ void Host::SetupLuaGlobals() {
   lua_pushnumber(lua_, safe_top_);
   lua_setfield(lua_, -2, "safe_top");
 
+  lua_pushcfunction(lua_, LuaKotlin);
+  lua_setfield(lua_, -2, "kotlin");
   lua_pushcfunction(lua_, LuaDevPoll);
   lua_setfield(lua_, -2, "dev_poll");
   lua_pushcfunction(lua_, LuaScanQr);
