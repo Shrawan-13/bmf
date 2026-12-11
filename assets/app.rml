@@ -15,6 +15,8 @@
         <button id="inc">Increment</button>
         <button id="reset">Reset</button>
         <button id="devscan">Connect Dev</button>
+      </div>
+      <div class="row">
         <button id="kotlin">Kotlin Greet</button>
       </div>
 

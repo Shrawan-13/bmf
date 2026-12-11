@@ -21,7 +21,7 @@ div, p, h1, label { display: block; }
 
 h1 { font-size: 30dp; color: #7dd3fc; margin-bottom: 16dp; }
 p { margin: 8dp 0; }
-.row { margin-top: 20dp; }
+.row { margin-top: 14dp; height: 52dp; }
 
 button {
   background-color: #2563eb;

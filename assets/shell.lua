@@ -103,7 +103,9 @@ local function sync_debug()
   set_text(debug_doc, "dbg_version", st.version or 0)
   set_text(debug_doc, "dbg_active", st.active_version or 0)
   set_text(debug_doc, "dbg_files", st.files or 0)
-  set_text(debug_doc, "dbg_entry", bmf.entry)
+  local entry = tostring(bmf.entry or "")
+  local rel = entry:match("bmf_dev/active/(.*)$")
+  set_text(debug_doc, "dbg_entry", rel and ("active/" .. rel) or entry)
   set_text(debug_doc, "dbg_error", st.error or "")
 end
 

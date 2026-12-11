@@ -353,7 +353,8 @@ bool DevClient::PollOnce(const std::string& base_url) {
     std::lock_guard<std::mutex> lock(state_mutex_);
     known = known_version_;
   }
-  if (version == known) return true;  // long-poll timeout, nothing changed
+  if (version == known && !needs_resync_)
+    return true;  // long-poll timeout, nothing changed
 
   // Download every changed file before signaling a reload. On any failure we
   // keep the old version active and retry the whole version next round.
@@ -404,6 +405,7 @@ bool DevClient::PollOnce(const std::string& base_url) {
     status_.files = static_cast<int>(wanted.size());
     status_.state = "connected";
   }
+  needs_resync_ = false;
   SDL_Log("[bmf-dev] synced version %d (%zu files) from %s", version,
           wanted.size(), base_url.c_str());
   if (on_reload_) on_reload_(version);
@@ -433,6 +435,7 @@ void DevClient::Loop() {
       // Long-poll already blocked server-side; loop immediately to re-arm it.
       continue;
     }
+    needs_resync_ = true;
 
     // Failure: exponential backoff, interruptible by SetUrl/Stop via cv_.
     std::unique_lock<std::mutex> lock(mutex_);

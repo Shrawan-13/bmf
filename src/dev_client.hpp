@@ -85,6 +85,11 @@ class DevClient {
   mutable std::mutex state_mutex_;
   std::unordered_map<std::string, std::string> hashes_;
   int known_version_ = 0;
+  // Poll-thread only: set after any failed round. Forces a full manifest
+  // walk on the next successful response even if the server version number
+  // collides with known_version_ (e.g. the dev server was restarted and its
+  // counter climbed back to the same value while we were disconnected).
+  bool needs_resync_ = false;
 
   std::thread thread_;
   std::atomic<bool> started_{false};
