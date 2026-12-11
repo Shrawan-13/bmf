@@ -10,6 +10,7 @@
 struct lua_State;
 
 namespace Rml {
+class Context;
 class RenderInterface;
 }
 
