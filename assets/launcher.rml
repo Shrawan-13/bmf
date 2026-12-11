@@ -1,0 +1,33 @@
+<rml>
+  <head>
+    <title>BMF Launcher</title>
+    <link type="text/rcss" href="launcher.rcss" />
+  </head>
+  <body>
+    <div id="panel">
+      <h1>BMF</h1>
+      <p class="sub">Lua app framework</p>
+
+      <p id="status" class="status">Not connected</p>
+      <p id="url" class="hint"></p>
+      <p id="error" class="error"></p>
+
+      <label>Dev server URL
+        <input id="urlinput" type="text" />
+      </label>
+
+      <div class="row">
+        <button id="btn_usb">Connect USB</button>
+        <button id="btn_connect">Connect</button>
+        <button id="btn_qr">Scan QR</button>
+      </div>
+      <div class="row">
+        <button id="btn_disconnect">Disconnect</button>
+        <button id="btn_open">Open App</button>
+      </div>
+
+      <p class="hint">USB: run <span class="mono">bmf dev --usb</span> on your machine, then tap Connect USB. Files sync over adb reverse automatically.</p>
+      <p class="hint">Shake the phone for debug options.</p>
+    </div>
+  </body>
+</rml>

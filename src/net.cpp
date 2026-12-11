@@ -3,6 +3,7 @@
 #include <SDL3/SDL_iostream.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 
@@ -10,6 +11,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #else
 #include <winsock2.h>
@@ -36,7 +38,7 @@ bool ParseUrl(const std::string& url, UrlParts& out) {
                                                : slash - start);
   out.path = slash == std::string::npos ? "/" : url.substr(slash);
 
-  const size_t colon = authority.find(':');
+  const size_t colon = authority.find_last_of(':');
   if (colon == std::string::npos) {
     out.host = authority;
     out.port = "80";
@@ -47,9 +49,33 @@ bool ParseUrl(const std::string& url, UrlParts& out) {
   return !out.host.empty();
 }
 
+void SetTimeouts(int fd, int timeout_ms) {
+#ifdef _WIN32
+  DWORD tv = static_cast<DWORD>(timeout_ms);
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv),
+             sizeof(tv));
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&tv),
+             sizeof(tv));
+#else
+  timeval tv{};
+  tv.tv_sec = timeout_ms / 1000;
+  tv.tv_usec = (timeout_ms % 1000) * 1000;
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+#endif
+}
+
+void CloseFd(int fd) {
+#ifdef _WIN32
+  closesocket(fd);
+#else
+  close(fd);
+#endif
+}
+
 }  // namespace
 
-bool HttpGet(const std::string& url, std::string& out_body) {
+bool HttpGet(const std::string& url, std::string& out_body, int timeout_ms) {
   UrlParts parts;
   if (!ParseUrl(url, parts)) return false;
 
@@ -69,12 +95,9 @@ bool HttpGet(const std::string& url, std::string& out_body) {
   for (addrinfo* rp = result; rp != nullptr; rp = rp->ai_next) {
     fd = static_cast<int>(socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol));
     if (fd < 0) continue;
+    SetTimeouts(fd, timeout_ms);
     if (connect(fd, rp->ai_addr, static_cast<int>(rp->ai_addrlen)) == 0) break;
-#ifdef _WIN32
-    closesocket(fd);
-#else
-    close(fd);
-#endif
+    CloseFd(fd);
     fd = -1;
   }
   freeaddrinfo(result);
@@ -107,18 +130,47 @@ bool HttpGet(const std::string& url, std::string& out_body) {
     if (n <= 0) break;
     response.append(buffer, static_cast<size_t>(n));
   }
-#ifdef _WIN32
-  closesocket(fd);
-#else
-  close(fd);
-#endif
+  CloseFd(fd);
 
   const size_t header_end = response.find("\r\n\r\n");
   if (header_end == std::string::npos) return false;
   if (response.compare(0, 12, "HTTP/1.1 200") != 0 &&
       response.compare(0, 12, "HTTP/1.0 200") != 0)
     return false;
-  out_body = response.substr(header_end + 4);
+
+  std::string body = response.substr(header_end + 4);
+  // Honor Content-Length when present (guards against truncated reads that
+  // still look like a complete response).
+  const std::string cl_key = "Content-Length:";
+  const size_t cl_pos = response.find(cl_key);
+  if (cl_pos != std::string::npos && cl_pos < header_end) {
+    const size_t num_begin = cl_pos + cl_key.size();
+    const size_t num_end = response.find("\r\n", num_begin);
+    if (num_end != std::string::npos) {
+      const long declared =
+          std::strtol(response.substr(num_begin, num_end - num_begin).c_str(),
+                      nullptr, 10);
+      if (declared >= 0 && static_cast<size_t>(declared) != body.size())
+        return false;
+    }
+  } else if (response.find("Transfer-Encoding: chunked") != std::string::npos) {
+    // Decode chunked bodies (some HTTP servers use them; ours does not, but a
+    // proxy on the path might).
+    std::string decoded;
+    size_t pos = 0;
+    while (pos < body.size()) {
+      const size_t line_end = body.find("\r\n", pos);
+      if (line_end == std::string::npos) break;
+      const long chunk =
+          std::strtol(body.substr(pos, line_end - pos).c_str(), nullptr, 16);
+      if (chunk <= 0) break;
+      const size_t data_begin = line_end + 2;
+      decoded.append(body, data_begin, static_cast<size_t>(chunk));
+      pos = data_begin + static_cast<size_t>(chunk) + 2;
+    }
+    body = std::move(decoded);
+  }
+  out_body = std::move(body);
   return true;
 }
 

@@ -2,7 +2,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 struct lua_State;
@@ -13,9 +15,11 @@ class RenderInterface;
 
 namespace bmf {
 
+class DevClient;
+
 // Owns the platform window, LuaJIT VM, RmlUi context and the OTA asset layer.
 class Host {
-public:
+ public:
   Host();
   ~Host();
 
@@ -27,16 +31,24 @@ public:
   void Reload();
   bool InstallBundle(const std::string& directory);
   void SetDevUrl(const std::string& url);
+  void RequestToggleDebug();
+  DevClient* Dev() const { return dev_client_.get(); }
+  void ClearDevFiles();
 
   // Called from the Lua bootstrap to read/write framework state.
   lua_State* LuaState() const { return lua_; }
 
-private:
+ private:
   void PumpEvents();
+  Rml::Context* ActiveContext();
   void CheckHotReload();
   void SetupLuaGlobals();
   void UpdateEntryScript();
   void ApplyViewport();
+  void ActivateDevDir();
+  void CreateContexts();
+  std::string StoredDevUrl();
+  std::string FilesDir();  // writable app dir (Android) or empty (desktop)
 
   SDL_Window* window_ = nullptr;
   SDL_GLContext gl_context_ = nullptr;
@@ -57,6 +69,12 @@ private:
   std::string entry_script_;
   std::string pending_dev_url_;
   bool has_pending_dev_url_ = false;
+
+  std::unique_ptr<DevClient> dev_client_;
+  std::string dev_storage_dir_;
+  std::atomic<bool> dev_reload_pending_{false};
+  std::atomic<int> dev_reload_version_{0};
+  std::atomic<bool> debug_toggle_pending_{false};
 
   std::filesystem::file_time_type last_reload_time_{};
   Uint64 last_watch_tick_ = 0;

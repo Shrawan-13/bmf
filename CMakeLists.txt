@@ -55,9 +55,12 @@ FetchContent_Declare(rmlui
 )
 FetchContent_MakeAvailable(rmlui)
 
+find_package(Threads REQUIRED)
+
 add_executable(bmf
   src/main.cpp
   src/host.cpp
+  src/dev_client.cpp
   src/renderer.cpp
   src/net.cpp
 )
@@ -69,6 +72,7 @@ target_link_libraries(bmf PRIVATE
   RmlUi::RmlUi
   RmlUi::Lua
   bmf_luajit
+  Threads::Threads
 )
 
 target_compile_definitions(bmf PRIVATE

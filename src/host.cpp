@@ -6,6 +6,7 @@
 #include "renderer.hpp"
 #endif
 
+#include "dev_client.hpp"
 #include "net.hpp"
 
 #include <RmlUi/Core.h>
@@ -78,6 +79,15 @@ public:
   }
 };
 
+// Framework shell documents always load from the built-in assets, never from
+// a hot-reloaded directory, so a broken project update cannot brick the
+// launcher/debug screens.
+bool IsBuiltinShellPath(const Rml::String& path) {
+  return path == "shell.lua" || path == "launcher.rml" ||
+         path == "launcher.rcss" || path == "debug.rml" ||
+         path == "debug.rcss";
+}
+
 class BmfFileInterface final : public Rml::FileInterface {
 public:
   BmfFileInterface(std::string asset_dir, std::string active_dir)
@@ -86,8 +96,17 @@ public:
   void SetActiveDir(std::string dir) { active_dir_ = std::move(dir); }
 
 #ifdef BMF_ANDROID
-  // SDL resolves relative paths against the APK assets directory on Android.
+  // Try the hot-reload/OTA directory first (an absolute path inside the app's
+  // files dir), then fall back to the APK assets via SDL's asset loader.
   Rml::FileHandle Open(const Rml::String& path) override {
+    if (!active_dir_.empty() && !IsBuiltinShellPath(path)) {
+      const std::string candidate = active_dir_ + "/" + path;
+      std::error_code ec;
+      if (fs::exists(candidate, ec)) {
+        SDL_IOStream* io = SDL_IOFromFile(candidate.c_str(), "rb");
+        if (io) return reinterpret_cast<Rml::FileHandle>(io);
+      }
+    }
     SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
     return reinterpret_cast<Rml::FileHandle>(io);
   }
@@ -140,7 +159,7 @@ private:
   std::string Resolve(const std::string& path) const {
     if (!path.empty() && path[0] == '/') return path;
 
-    if (!active_dir_.empty()) {
+    if (!active_dir_.empty() && !IsBuiltinShellPath(path)) {
       const std::string candidate = active_dir_ + "/" + path;
       if (fs::exists(candidate)) return candidate;
     }
@@ -155,39 +174,8 @@ private:
 std::unique_ptr<BmfSystemInterface> g_system;
 std::unique_ptr<BmfFileInterface> g_files;
 
-int g_dev_version = 0;
-std::unordered_map<std::string, std::string> g_dev_hashes;
-
 // Reads a text asset through SDL's IO layer so it works both from disk and
 // from the APK assets directory.
-std::vector<std::string> SplitLines(const std::string& text) {
-  std::vector<std::string> lines;
-  size_t start = 0;
-  while (start < text.size()) {
-    const size_t end = text.find('\n', start);
-    lines.push_back(text.substr(start, end == std::string::npos
-                                           ? std::string::npos
-                                           : end - start));
-    if (end == std::string::npos) break;
-    start = end + 1;
-  }
-  return lines;
-}
-
-bool ParseFileLine(const std::string& line, std::string& path,
-                   std::string& hash) {
-  if (line.compare(0, 5, "FILE ") != 0) return false;
-  const std::string rest = line.substr(5);
-  const size_t first = rest.find(' ');
-  if (first == std::string::npos) return false;
-  path = rest.substr(0, first);
-  const size_t second = rest.find(' ', first + 1);
-  hash = rest.substr(first + 1, second == std::string::npos
-                                     ? std::string::npos
-                                     : second - first - 1);
-  return !path.empty() && !hash.empty();
-}
-
 std::string ReadFileText(const std::string& path) {
   SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
   if (!io) return {};
@@ -298,6 +286,11 @@ Java_com_shrawan13_bmf_BmfActivity_onDevUrl(JNIEnv* env, jclass, jstring url) {
   g_host->SetDevUrl(chars ? chars : "");
   if (chars) env->ReleaseStringUTFChars(url, chars);
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_shrawan13_bmf_BmfActivity_onShake(JNIEnv*, jclass) {
+  if (g_host) g_host->RequestToggleDebug();
+}
 #endif
 
 int LuaScanQr(lua_State* L) {
@@ -313,45 +306,56 @@ int LuaScanQr(lua_State* L) {
   return 0;
 }
 
+// --- Dev-server Lua bindings (all non-blocking; I/O runs on DevClient) ----
+
+int LuaDevStatus(lua_State* L) {
+  lua_newtable(L);
+  if (g_host && g_host->Dev()) {
+    const DevStatus s = g_host->Dev()->Status();
+    lua_pushboolean(L, s.connected);
+    lua_setfield(L, -2, "connected");
+    lua_pushstring(L, s.state.c_str());
+    lua_setfield(L, -2, "state");
+    lua_pushstring(L, s.url.c_str());
+    lua_setfield(L, -2, "url");
+    lua_pushstring(L, s.error.c_str());
+    lua_setfield(L, -2, "error");
+    lua_pushinteger(L, s.server_version);
+    lua_setfield(L, -2, "version");
+    lua_pushinteger(L, s.active_version);
+    lua_setfield(L, -2, "active_version");
+    lua_pushinteger(L, s.files);
+    lua_setfield(L, -2, "files");
+  }
+  return 1;
+}
+
+int LuaDevConnect(lua_State* L) {
+  const char* url = luaL_optstring(L, 1, "");
+  if (g_host) g_host->SetDevUrl(url);
+  return 0;
+}
+
+int LuaDevDisconnect(lua_State* L) {
+  (void)L;
+  if (g_host) g_host->SetDevUrl("");
+  return 0;
+}
+
+int LuaDevClear(lua_State* L) {
+  (void)L;
+  if (g_host) g_host->ClearDevFiles();
+  return 0;
+}
+
+// Legacy shim: old apps called bmf.dev_poll(url) once per second. Sync now
+// happens on the DevClient background thread; this only (re)sets the URL if
+// given one and returns the active version without doing any I/O.
 int LuaDevPoll(lua_State* L) {
   const char* url_ptr = luaL_optstring(L, 1, nullptr);
-  if (!url_ptr || url_ptr[0] == '\0') return 0;
-  const std::string url = url_ptr;
-
-  std::string manifest;
-  if (!bmf::HttpGet(url + "/api/manifest", manifest)) {
-    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "[bmf] dev poll failed: %s",
-                url.c_str());
-    return 0;
-  }
-
-  static const std::string version_prefix = "VERSION ";
+  if (url_ptr && url_ptr[0] != '\0' && g_host) g_host->SetDevUrl(url_ptr);
   int version = 0;
-  for (const auto& line : SplitLines(manifest)) {
-    if (line.compare(0, version_prefix.size(), version_prefix) == 0) {
-      version = std::atoi(line.c_str() + version_prefix.size());
-      break;
-    }
-  }
-  if (version == 0 || version == g_dev_version) return 0;
-
-  bool changed = false;
-  for (const auto& line : SplitLines(manifest)) {
-    std::string path, hash;
-    if (!ParseFileLine(line, path, hash)) continue;
-    if (g_dev_hashes[path] == hash) continue;
-
-    std::string body;
-    if (!bmf::HttpGet(url + "/api/file/" + path, body)) continue;
-    if (bmf::WriteDevFile(path, body)) {
-      g_dev_hashes[path] = hash;
-      changed = true;
-    }
-  }
-
-  SDL_Log("[bmf] dev poll v=%d changed=%d", version, changed ? 1 : 0);
-  g_dev_version = version;
-  if (changed) g_host->Reload();
+  if (g_host && g_host->Dev()) version = g_host->Dev()->Status().active_version;
   lua_pushinteger(L, version);
   return 1;
 }
@@ -519,6 +523,37 @@ bool Host::Init(int width, int height, bool smoke_test) {
   SetupLuaGlobals();
   SDL_Log("[bmf] LuaJIT init ok");
 
+  // Two contexts: "main" hosts the project app, "shell" (launcher + debug
+  // overlay) renders on top of it. Creating main first makes the shell the
+  // topmost context.
+  CreateContexts();
+
+  // Dev-sync storage + background client. Restoring the previous session's
+  // dev files here means a cold start lands straight back in the live app.
+#ifdef BMF_ANDROID
+  {
+    const std::string files_dir = FilesDir();
+    dev_storage_dir_ = files_dir.empty() ? std::string("bmf_dev")
+                                         : files_dir + "/bmf_dev";
+  }
+#else
+  dev_storage_dir_ = asset_dir_ + "/../.bmf-dev";
+#endif
+  dev_client_ = std::make_unique<DevClient>(dev_storage_dir_, [this](int version) {
+    dev_reload_version_.store(version);
+    dev_reload_pending_.store(true);
+  });
+  if (dev_client_->HasActiveFiles()) {
+    active_dir_ = dev_client_->ActiveDir();
+    g_files->SetActiveDir(active_dir_);
+    UpdateEntryScript();
+  }
+  dev_client_->Start();
+  {
+    const std::string stored = StoredDevUrl();
+    if (!stored.empty()) dev_client_->SetUrl(stored);
+  }
+
 #ifdef BMF_ANDROID
   const std::string boot_path = "boot.lua";
 #else
@@ -546,6 +581,68 @@ bool Host::Init(int width, int height, bool smoke_test) {
   return true;
 }
 
+std::string Host::StoredDevUrl() {
+  std::string dev_url = ReadFileText(
+#ifdef BMF_ANDROID
+      "dev_url.txt"
+#else
+      asset_dir_ + "/dev_url.txt"
+#endif
+  );
+  while (!dev_url.empty() &&
+         (dev_url.back() == '\n' || dev_url.back() == '\r' || dev_url.back() == ' '))
+    dev_url.pop_back();
+#ifdef BMF_ANDROID
+  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
+    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+      jclass cls = env->GetObjectClass(activity);
+      jmethodID getter = env->GetMethodID(cls, "getDevUrl", "()Ljava/lang/String;");
+      if (getter) {
+        jstring value = static_cast<jstring>(env->CallObjectMethod(activity, getter));
+        if (value) {
+          const char* chars = env->GetStringUTFChars(value, nullptr);
+          if (chars && chars[0] != '\0') dev_url = chars;
+          if (chars) env->ReleaseStringUTFChars(value, chars);
+        }
+      }
+    }
+  }
+#endif
+  return dev_url;
+}
+
+std::string Host::FilesDir() {
+#ifdef BMF_ANDROID
+  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
+    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+      jclass cls = env->GetObjectClass(activity);
+      jmethodID getter = env->GetMethodID(cls, "getFilesPath", "()Ljava/lang/String;");
+      if (getter) {
+        jstring value = static_cast<jstring>(env->CallObjectMethod(activity, getter));
+        if (value) {
+          const char* chars = env->GetStringUTFChars(value, nullptr);
+          std::string out = chars ? chars : "";
+          if (chars) env->ReleaseStringUTFChars(value, chars);
+          return out;
+        }
+      }
+    }
+  }
+#endif
+  return {};
+}
+
+void Host::CreateContexts() {
+  const char* names[] = {"main", "shell"};
+  for (const char* name : names) {
+    if (Rml::GetContext(name)) continue;
+    Rml::Context* ctx = Rml::CreateContext(name, {width_, height_});
+    if (ctx) ctx->SetDensityIndependentPixelRatio(g_dp_ratio);
+    SDL_Log("[bmf] create_context(%s, %dx%d) -> %p", name, width_, height_,
+            static_cast<void*>(ctx));
+  }
+}
+
 void Host::SetupLuaGlobals() {
   lua_newtable(lua_);
 
@@ -566,34 +663,15 @@ void Host::SetupLuaGlobals() {
 #endif
   lua_setfield(lua_, -2, "is_android");
 
-  std::string dev_url = ReadFileText(
-#ifdef BMF_ANDROID
-      "dev_url.txt"
-#else
-      asset_dir_ + "/dev_url.txt"
-#endif
-  );
-  while (!dev_url.empty() &&
-         (dev_url.back() == '\n' || dev_url.back() == '\r' || dev_url.back() == ' '))
-    dev_url.pop_back();
-#ifdef BMF_ANDROID
-  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
-    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
-      jclass cls = env->GetObjectClass(activity);
-      jmethodID getter = env->GetMethodID(cls, "getDevUrl", "()Ljava/lang/String;");
-      if (getter) {
-        jstring value = static_cast<jstring>(env->CallObjectMethod(activity, getter));
-        if (value) {
-          const char* chars = env->GetStringUTFChars(value, nullptr);
-          if (chars) dev_url = chars;
-          env->ReleaseStringUTFChars(value, chars);
-        }
-      }
-    }
-  }
-#endif
+  const std::string dev_url = StoredDevUrl();
   lua_pushstring(lua_, dev_url.c_str());
   lua_setfield(lua_, -2, "dev_url");
+#ifdef BMF_ANDROID
+  lua_pushstring(lua_, "shell.lua");
+#else
+  lua_pushstring(lua_, (asset_dir_ + "/shell.lua").c_str());
+#endif
+  lua_setfield(lua_, -2, "shell_entry");
   lua_pushstring(lua_, "bmf");
   lua_setfield(lua_, -2, "app_id");
   lua_pushnumber(lua_, dp_ratio_);
@@ -605,6 +683,14 @@ void Host::SetupLuaGlobals() {
   lua_setfield(lua_, -2, "kotlin");
   lua_pushcfunction(lua_, LuaDevPoll);
   lua_setfield(lua_, -2, "dev_poll");
+  lua_pushcfunction(lua_, LuaDevStatus);
+  lua_setfield(lua_, -2, "dev_status");
+  lua_pushcfunction(lua_, LuaDevConnect);
+  lua_setfield(lua_, -2, "dev_connect");
+  lua_pushcfunction(lua_, LuaDevDisconnect);
+  lua_setfield(lua_, -2, "dev_disconnect");
+  lua_pushcfunction(lua_, LuaDevClear);
+  lua_setfield(lua_, -2, "dev_clear");
   lua_pushcfunction(lua_, LuaScanQr);
   lua_setfield(lua_, -2, "scan_qr");
   lua_pushcfunction(lua_, LuaCreateContext);
@@ -635,10 +721,23 @@ void Host::ApplyViewport() {
 #endif
 }
 
+Rml::Context* Host::ActiveContext() {
+  // The shell context (launcher / debug overlay) sits on top of the app. While
+  // any shell document is visible it owns input; the debug overlay is modal
+  // (shake / F2 again to dismiss it and get input back).
+  if (Rml::Context* shell = Rml::GetContext("shell")) {
+    for (int i = 0; i < shell->GetNumDocuments(); ++i) {
+      Rml::ElementDocument* doc = shell->GetDocument(i);
+      if (doc && doc->IsVisible()) return shell;
+    }
+  }
+  return Rml::GetContext("main");
+}
+
 void Host::PumpEvents() {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    Rml::Context* context = Rml::GetContext("main");
+    Rml::Context* context = ActiveContext();
     switch (event.type) {
       case SDL_EVENT_QUIT:
 #ifndef BMF_ANDROID
@@ -655,7 +754,10 @@ void Host::PumpEvents() {
         break;
       case SDL_EVENT_WINDOW_RESIZED:
         SDL_GetWindowSize(window_, &width_, &height_);
-        if (context) context->SetDimensions({width_, height_});
+        for (const char* name : {"main", "shell"}) {
+          if (Rml::Context* ctx = Rml::GetContext(name))
+            ctx->SetDimensions({width_, height_});
+        }
         ApplyViewport();
         break;
 #ifndef BMF_ANDROID
@@ -686,6 +788,10 @@ void Host::PumpEvents() {
         break;
 #endif
       case SDL_EVENT_KEY_DOWN:
+        if (!event.key.repeat && event.key.key == SDLK_F2) {
+          RequestToggleDebug();  // desktop equivalent of shaking the phone
+          break;
+        }
         if (context && !event.key.repeat)
           context->ProcessKeyDown(MapKey(event.key.key),
                                   KeyModifiers(SDL_GetModState()));
@@ -772,10 +878,48 @@ void Host::Reload() {
 }
 
 void Host::SetDevUrl(const std::string& url) {
-  // Called from the Android UI thread: never touch Lua here. The render loop
-  // picks this up and applies it on the Lua/SDL thread.
+  // Called from the Android UI thread and from Lua. Forwarding to DevClient
+  // is thread-safe; Lua state is only touched by the render loop, which
+  // consumes pending_dev_url_ below.
+  if (dev_client_) dev_client_->SetUrl(url);
+#ifdef BMF_ANDROID
+  // Persist across restarts (best-effort; called on whichever thread we are on).
+  if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv())) {
+    if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+      jclass cls = env->GetObjectClass(activity);
+      jmethodID persist = env->GetMethodID(cls, "setDevUrl", "(Ljava/lang/String;)V");
+      if (persist) {
+        jstring value = env->NewStringUTF(url.c_str());
+        env->CallVoidMethod(activity, persist, value);
+        env->DeleteLocalRef(value);
+      }
+    }
+  }
+#endif
   pending_dev_url_ = url;
   has_pending_dev_url_ = true;
+}
+
+void Host::RequestToggleDebug() { debug_toggle_pending_.store(true); }
+
+void Host::ActivateDevDir() {
+  if (!dev_client_) return;
+  active_dir_ = dev_client_->ActiveDir();
+  if (g_files) g_files->SetActiveDir(active_dir_);
+  UpdateEntryScript();
+}
+
+void Host::ClearDevFiles() {
+  // Called from Lua (render thread). Disconnect first so the sync thread is
+  // idle while the tree is removed, then fall back to the built-in assets.
+  if (dev_client_) {
+    dev_client_->SetUrl("");
+    dev_client_->ClearCache();
+  }
+  active_dir_.clear();
+  if (g_files) g_files->SetActiveDir("");
+  UpdateEntryScript();
+  Reload();
 }
 
 bool Host::InstallBundle(const std::string& directory) {
@@ -788,6 +932,8 @@ bool Host::InstallBundle(const std::string& directory) {
     return false;
   }
 
+  // An installed bundle and a live dev server must not fight over the app.
+  if (dev_client_) dev_client_->SetUrl("");
   active_dir_ = directory;
   g_files->SetActiveDir(active_dir_);
   UpdateEntryScript();
@@ -833,7 +979,29 @@ void Host::Run() {
       lua_pushstring(lua_, pending_dev_url_.c_str());
       lua_setfield(lua_, -2, "dev_url");
       lua_pop(lua_, 1);
+      // No Reload() here: connecting only starts the background sync. The
+      // reload happens when new files actually land (below), and the shell
+      // reacts to connection state via bmf.dev_status() on tick.
+    }
+
+    if (dev_reload_pending_.exchange(false)) {
+      SDL_Log("[bmf] dev files updated (v=%d), reloading",
+              dev_reload_version_.load());
+      ActivateDevDir();
       Reload();
+    }
+
+    if (debug_toggle_pending_.exchange(false)) {
+      lua_getglobal(lua_, "bmf_shell_toggle_debug");
+      if (lua_isfunction(lua_, -1)) {
+        if (lua_pcall(lua_, 0, 0, 0) != LUA_OK) {
+          SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "debug toggle failed: %s",
+                      lua_tostring(lua_, -1));
+          lua_pop(lua_, 1);
+        }
+      } else {
+        lua_pop(lua_, 1);
+      }
     }
 
     const Uint32 now = SDL_GetTicks();
@@ -856,8 +1024,10 @@ void Host::Run() {
       }
     }
     Rml::Context* context = Rml::GetContext("main");
+    Rml::Context* shell_context = Rml::GetContext("shell");
     if (context) {
       context->Update();
+    if (shell_context && shell_context != context) shell_context->Update();
       if (!logged_first_frame_) {
         logged_first_frame_ = true;
         float sx = 1.f, sy = 1.f;
@@ -875,11 +1045,13 @@ void Host::Run() {
       SDL_SetRenderDrawColor(sdl_renderer_, 20, 23, 30, 255);
       SDL_RenderClear(sdl_renderer_);
       context->Render();
+      if (shell_context && shell_context != context) shell_context->Render();
       SDL_RenderPresent(sdl_renderer_);
 #else
       glClearColor(0.08f, 0.09f, 0.12f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       context->Render();
+      if (shell_context && shell_context != context) shell_context->Render();
       SDL_GL_SwapWindow(window_);
 #endif
     }
@@ -893,6 +1065,7 @@ void Host::Run() {
 }
 
 void Host::Shutdown() {
+  if (dev_client_) dev_client_->Stop();
   // The Lua plugin was given an external state, so we must close it ourselves
   // and only after Rml::Shutdown().
   Rml::Shutdown();

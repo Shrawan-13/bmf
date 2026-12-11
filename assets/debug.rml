@@ -1,0 +1,31 @@
+<rml>
+  <head>
+    <title>BMF Debug</title>
+    <link type="text/rcss" href="debug.rcss" />
+  </head>
+  <body>
+    <div id="panel">
+      <h1>Debug</h1>
+      <p>Connection: <span id="dbg_state">?</span></p>
+      <p>URL: <span id="dbg_url">?</span></p>
+      <p>Server version: <span id="dbg_version">?</span></p>
+      <p>Active version: <span id="dbg_active">?</span></p>
+      <p>Synced files: <span id="dbg_files">?</span></p>
+      <p>Entry: <span id="dbg_entry">?</span></p>
+      <p id="dbg_error" class="error"></p>
+
+      <div class="row">
+        <button id="dbg_reconnect">Reconnect</button>
+        <button id="dbg_disconnect">Disconnect</button>
+        <button id="dbg_reload">Reload App</button>
+      </div>
+      <div class="row">
+        <button id="dbg_launcher">Show Launcher</button>
+        <button id="dbg_clear">Clear Dev Files</button>
+        <button id="dbg_close">Close</button>
+      </div>
+
+      <p class="hint">Shake again (or press F2 on desktop) to close.</p>
+    </div>
+  </body>
+</rml>

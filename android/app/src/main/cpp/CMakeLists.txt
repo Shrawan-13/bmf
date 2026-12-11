@@ -47,9 +47,12 @@ set(BMF_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../src")
 
 # SDL's Java glue expects the native library to be named "main" and to export
 # SDL_main (SDL_main.h remaps main() for Android).
+find_package(Threads REQUIRED)
+
 add_library(main SHARED
   "${BMF_SRC}/main.cpp"
   "${BMF_SRC}/host.cpp"
+  "${BMF_SRC}/dev_client.cpp"
   "${BMF_SRC}/renderer_sdl.cpp"
   "${BMF_SRC}/net.cpp"
 )
@@ -66,6 +69,7 @@ target_link_libraries(main PRIVATE
   RmlUi::RmlUi
   RmlUi::Lua
   bmf_luajit
+  Threads::Threads
 )
 if(BMF_ICONV_LIBRARY)
   target_link_libraries(main PRIVATE "${BMF_ICONV_LIBRARY}")

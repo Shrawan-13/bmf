@@ -6,11 +6,17 @@ Commands:
     bmf dev [--app DIR]           start the dev server (hot reload)
     bmf devices                   list connected adb devices
 
-The dev server speaks a tiny text protocol so the in-app Lua client can poll
-it over plain HTTP (works on WiFi, device hotspot, and USB via `adb reverse`):
+The dev server speaks a tiny text protocol so the in-app client can keep a
+persistent connection over plain HTTP (works on WiFi, device hotspot, and USB
+via `adb reverse`):
 
-    GET /api/manifest -> "VERSION <n>\nFILE <relpath> <sha256> <size>\n..."
+    GET /api/manifest?since=<v>&wait=<secs>
+        Long-poll: holds the request open until the file version changes (or
+        `wait` elapses), then replies
+        "VERSION <n>\nFILE <relpath> <sha256> <size>\n...".
+        With no query params it replies immediately (used by curl/tests).
     GET /api/file/<relpath> -> raw bytes
+    GET /api/status -> JSON summary
 """
 
 from __future__ import annotations
@@ -115,7 +121,7 @@ class DevState:
         self.root = root
         self.version = 1
         self.files: dict[str, str] = {}
-        self.lock = threading.Lock()
+        self.cond = threading.Condition()
         self.rescan()
 
     def rescan(self) -> bool:
@@ -128,20 +134,45 @@ class DevState:
             if rel.startswith("."):
                 continue
             found[rel] = sha256(path.read_bytes())
-        with self.lock:
+        with self.cond:
             changed = found != self.files
             if changed:
                 self.files = found
                 self.version += 1
+                self.cond.notify_all()
             return changed
 
-    def manifest(self) -> str:
-        with self.lock:
-            lines = [f"VERSION {self.version}"]
-            for rel, digest in self.files.items():
+    def manifest(self, since: int = 0, wait: float = 0.0) -> str:
+        with self.cond:
+            if wait > 0 and since == self.version and since != 0:
+                deadline = time.monotonic() + wait
+                while self.version == since:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    self.cond.wait(timeout=remaining)
+            version = self.version
+            files = dict(self.files)
+        lines = [f"VERSION {version}"]
+        for rel, digest in files.items():
+            try:
                 size = (self.root / rel).stat().st_size
-                lines.append(f"FILE {rel} {digest} {size}")
+            except OSError:
+                size = 0
+            lines.append(f"FILE {rel} {digest} {size}")
         return "\n".join(lines) + "\n"
+
+    def status_json(self) -> str:
+        import json
+
+        with self.cond:
+            return json.dumps(
+                {
+                    "version": self.version,
+                    "files": len(self.files),
+                    "paths": sorted(self.files),
+                }
+            )
 
     def file(self, rel: str) -> bytes | None:
         clean = (self.root / rel).resolve()
@@ -164,11 +195,26 @@ def make_handler(state: DevState) -> type[http.server.BaseHTTPRequestHandler]:
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             if path == "/health":
                 self._send(b"bmf-dev ok\n")
+            elif path == "/api/status":
+                self._send(state.status_json().encode(), "application/json")
             elif path == "/api/manifest":
-                self._send(state.manifest().encode())
+                from urllib.parse import parse_qs
+
+                query = parse_qs(parsed.query)
+                try:
+                    since = int(query.get("since", ["0"])[0])
+                except ValueError:
+                    since = 0
+                try:
+                    wait = float(query.get("wait", ["0"])[0])
+                except ValueError:
+                    wait = 0.0
+                wait = max(0.0, min(wait, 30.0))
+                self._send(state.manifest(since, wait).encode())
             elif path.startswith("/api/file/"):
                 rel = unquote(path[len("/api/file/") :])
                 data = state.file(rel)
@@ -192,19 +238,65 @@ def cmd_dev(args: argparse.Namespace) -> int:
     port = args.port
     host_ip = lan_ip()
 
-    if args.usb:
-        devices = adb_devices()
-        if devices:
-            subprocess.run(["adb", "reverse", f"tcp:{port}", f"tcp:{port}"], check=False)
-            print(f"USB reverse: tcp:{port} -> device")
-        else:
-            print("warning: no adb device found for USB reverse", file=sys.stderr)
-
     url_host = "127.0.0.1" if args.usb else host_ip
     url = f"http://{url_host}:{port}/"
+
+    if args.usb:
+        devices = adb_devices()
+        if not devices:
+            print("warning: no adb device found for USB reverse", file=sys.stderr)
+        for device in devices:
+            result = subprocess.run(
+                ["adb", "-s", device, "reverse", f"tcp:{port}", f"tcp:{port}"],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode == 0:
+                print(f"USB reverse ok ({device}): tcp:{port} -> device")
+            else:
+                print(
+                    f"warning: adb reverse failed ({device}): {result.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                continue
+            if args.package:
+                subprocess.run(
+                    [
+                        "adb",
+                        "-s",
+                        device,
+                        "shell",
+                        "am",
+                        "start",
+                        "-n",
+                        f"{args.package}/com.shrawan13.bmf.BmfActivity",
+                    ],
+                    capture_output=True,
+                )
+                time.sleep(0.5)
+            # Delivered live if the app is running; the launcher's URL field
+            # (seeded from the last connect) covers the cold-start case.
+            subprocess.run(
+                [
+                    "adb",
+                    "-s",
+                    device,
+                    "shell",
+                    "am",
+                    "broadcast",
+                    "-a",
+                    "bmf.dev.url",
+                    "--es",
+                    "url",
+                    url,
+                ],
+                capture_output=True,
+            )
+            print(f"  dev URL sent to {device}: {url}")
     print(f"bmf dev server serving {app}")
     print(f"  LAN/USB URL: {url}")
-    print("  Press Ctrl+C to stop.\n")
+    print("  In the app launcher: Connect USB (or scan the QR).")
+    print("  Shake the phone for debug options. Press Ctrl+C to stop.\n")
     if not args.no_qr:
         print_qr(url)
 
@@ -245,6 +337,10 @@ def main() -> int:
     p_dev.add_argument("--app", default="app", help="app source directory")
     p_dev.add_argument("--port", type=int, default=8787)
     p_dev.add_argument("--usb", action="store_true", help="use adb reverse")
+    p_dev.add_argument(
+        "--package",
+        help="app package to launch before broadcasting the dev URL (USB mode)",
+    )
     p_dev.add_argument("--no-qr", action="store_true")
     p_dev.set_defaults(func=cmd_dev)
 

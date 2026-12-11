@@ -74,11 +74,8 @@ end
 
 sync()
 
--- Called by the host once per second: pull changed files from `bmf dev`.
-function bmf_on_tick()
-  if bmf.dev_poll then bmf.dev_poll(bmf.dev_url) end
-end
-
-
+-- NOTE: dev-server sync is handled by the host's background DevClient (see
+-- bmf.dev_status()). bmf_on_tick is owned by the framework shell and must
+-- not be overridden by project apps.
 
 

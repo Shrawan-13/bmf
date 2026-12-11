@@ -15,8 +15,8 @@ div, p, h1, label { display: block; }
 #shell {
   position: absolute;
   left: 24dp;
-  top: 180dp;
-  width: 380dp;
+  right: 24dp;
+  top: 64dp;
 }
 
 h1 { font-size: 30dp; color: #7dd3fc; margin-bottom: 16dp; }

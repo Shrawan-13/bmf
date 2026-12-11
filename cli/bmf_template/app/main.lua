@@ -47,10 +47,9 @@ end
 
 sync()
 
--- Called by the host once per second. Connects to `bmf dev` over LAN, device
--- hotspot, or USB (adb reverse), then pulls changed files and reloads.
-function bmf_on_tick()
-  if bmf.dev_poll then bmf.dev_poll(bmf.dev_url) end
-end
+-- Dev-server sync is handled by the host's background client: connect from
+-- the launcher (USB/QR/manual), then bmf.dev_status() reports
+-- {connected, state, url, version, error, ...}. Shake for the debug overlay.
+-- Do not override bmf_on_tick; the framework shell owns it.
 
 print("[app] ready: " .. (bmf.app_id or "unknown"))
