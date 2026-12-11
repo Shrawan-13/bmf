@@ -59,6 +59,7 @@ sync()
 -- Dev-server sync is handled by the host's background client: connect from
 -- the launcher (USB/QR/manual), then bmf.dev_status() reports
 -- {connected, state, url, version, error, ...}. Shake for the debug overlay.
--- Do not override bmf_on_tick; the framework shell owns it.
+-- Do not override bmf_on_tick (the shell owns it); define the global
+-- bmf_app_tick() instead for a per-second project callback.
 
 print("[app] ready: " .. (bmf.app_id or "unknown"))

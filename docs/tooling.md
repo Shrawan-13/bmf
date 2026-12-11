@@ -11,7 +11,7 @@ for QR scanning).
 myapp/
   bmf.toml            # metadata, dev.port, dev.url
   app/
-    main.lua          # logic + state (hot reloadable)
+    app.lua           # logic + state (hot reloadable)
     ui.rml            # markup (hot reloadable)
     ui.rcss           # styles (hot reloadable)
   native/kotlin/      # compiled into binary (rebuild required)
@@ -29,10 +29,10 @@ a version on change. Protocol (deliberately line-based):
 ```
 GET /api/manifest?since=<v>&wait=25
 VERSION 12
-FILE main.lua 9f... 1024
+FILE app.lua 9f... 1024
 FILE ui.rml   ca... 512
 
-GET /api/file/main.lua  -> raw bytes
+GET /api/file/app.lua  -> raw bytes
 GET /api/status         -> JSON summary
 GET /health             -> "bmf-dev ok"
 ```

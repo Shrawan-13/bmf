@@ -192,7 +192,7 @@ func TestNewScaffoldsProject(t *testing.T) {
 		t.Fatalf("bmf new exit %d", code)
 	}
 	for _, rel := range []string{
-		"bmf.toml", "app/main.lua", "app/ui.rml", "app/ui.rcss",
+		"bmf.toml", "app/app.lua", "app/ui.rml", "app/ui.rcss",
 		"native/kotlin/Example.kt", "README.md", ".gitignore",
 	} {
 		if _, err := os.Stat(filepath.Join(target, rel)); err != nil {

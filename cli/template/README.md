@@ -5,7 +5,7 @@ Lua cannot go.
 
 ```
 bmf.toml          app metadata + dev server settings
-app/main.lua      all logic and state (hot reloadable)
+app/app.lua      all logic and state (hot reloadable)
 app/ui.rml        markup
 app/ui.rcss       styles
 native/kotlin/    Kotlin modules callable from Lua via bmf.kotlin()

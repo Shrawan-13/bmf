@@ -231,10 +231,18 @@ end
 
 bmf_shell_toggle_debug = toggle_debug
 
--- Called by the host once per second.
+-- Called by the host once per second. Project apps may define the global
+-- bmf_app_tick() to get their own per-second callback (timers, playback
+-- progress, polling) without touching shell internals.
 bmf_on_tick = function()
   sync_launcher()
   sync_debug()
+  if _G.bmf_app_tick then
+    local ok, tick_err = pcall(_G.bmf_app_tick)
+    if not ok then
+      print("[bmf-shell] bmf_app_tick failed: " .. tostring(tick_err))
+    end
+  end
   if shell_state.mode == "launcher" and shell_state.auto_open then
     local st = bmf.dev_status()
     if st.connected then
