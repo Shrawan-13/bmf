@@ -1042,13 +1042,17 @@ void Host::Run() {
                 lh, static_cast<int>(mode));
       }
 #ifdef BMF_ANDROID
-      SDL_SetRenderDrawColor(sdl_renderer_, 20, 23, 30, 255);
+      // Default canvas is pure black. RmlUi element backgrounds are not
+      // reliably painted for empty/full-screen elements in this renderer
+      // setup, so the clear color must itself be the intended background
+      // (apps that paint their own body/panel colors still cover it).
+      SDL_SetRenderDrawColor(sdl_renderer_, 0, 0, 0, 255);
       SDL_RenderClear(sdl_renderer_);
       context->Render();
       if (shell_context && shell_context != context) shell_context->Render();
       SDL_RenderPresent(sdl_renderer_);
 #else
-      glClearColor(0.08f, 0.09f, 0.12f, 1.0f);
+      glClearColor(0.0f, 0.0f, 0.0f, 1.0f);  // pure black canvas (see above)
       glClear(GL_COLOR_BUFFER_BIT);
       context->Render();
       if (shell_context && shell_context != context) shell_context->Render();
