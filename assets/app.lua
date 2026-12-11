@@ -43,8 +43,17 @@ doc:GetElementById("reset"):AddEventListener("click", function()
 end)
 
 local name_input = doc:GetElementById("name")
+local function input_value(el)
+  -- <input>.value is not exposed as a Lua property on device; use attribute.
+  if el.GetAttribute then
+    local ok, v = pcall(el.GetAttribute, el, "value")
+    if ok and v ~= nil then return v end
+  end
+  return el.value or ""
+end
 name_input:AddEventListener("change", function()
-  state.name = name_input.value ~= "" and name_input.value or "world"
+  local v = input_value(name_input)
+  state.name = v ~= "" and v or "world"
   sync()
   print("[bmf] name=" .. state.name)
 end)

@@ -29,7 +29,8 @@ p { margin: 8dp 0; }
 .hint { font-size: 13dp; color: #8b95a8; }
 .mono { color: #c4b5fd; }
 
-.row { margin-top: 14dp; }
+/* Inline buttons overflow their line box in RmlUi; give rows explicit height. */
+.row { margin-top: 12dp; height: 52dp; }
 
 button {
   background-color: #2563eb;

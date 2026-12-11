@@ -39,6 +39,29 @@ ctx:UnloadAllDocuments()
 local launcher_doc = nil
 local debug_doc = nil
 
+-- The RmlUi Lua binding does not reliably expose <input>.value as a Lua
+-- property (reads back nil on device), so go through the "value" attribute,
+-- which is what the input element renders from.
+local function input_value(el)
+  if not el then return "" end
+  local v = nil
+  if el.GetAttribute then
+    local ok, attr = pcall(el.GetAttribute, el, "value")
+    if ok then v = attr end
+  end
+  if v == nil then v = el.value end
+  return v or ""
+end
+
+local function set_input_value(el, text)
+  if not el then return end
+  el.value = text
+  if el.SetAttribute then
+    local ok, err = pcall(el.SetAttribute, el, "value", text)
+    if not ok then print("[bmf-shell] SetAttribute(value) failed: " .. tostring(err)) end
+  end
+end
+
 local function set_text(doc, id, text)
   if not doc then return end
   local el = doc:GetElementById(id)
@@ -143,22 +166,22 @@ show_launcher = function(manual)
     launcher_doc:Show()
     local input = launcher_doc:GetElementById("urlinput")
     if input then
-      input.value = shell_state.url_input
-      print("[bmf-shell] urlinput set to '" .. tostring(input.value) .. "'")
+      set_input_value(input, shell_state.url_input)
+      print("[bmf-shell] urlinput='" .. tostring(input_value(input)) .. "'")
       input:AddEventListener("change", function()
-        shell_state.url_input = input.value
+        shell_state.url_input = input_value(input)
       end)
     end
     launcher_doc:GetElementById("btn_usb"):AddEventListener("click", function()
       shell_state.url_input = "http://127.0.0.1:8787/"
-      local el = launcher_doc:GetElementById("urlinput")
-      if el then el.value = shell_state.url_input end
+      set_input_value(launcher_doc:GetElementById("urlinput"),
+                      shell_state.url_input)
       print("[bmf-shell] connecting via USB -> " .. shell_state.url_input)
       bmf.dev_connect(shell_state.url_input)
     end)
     launcher_doc:GetElementById("btn_connect"):AddEventListener("click", function()
       local el = launcher_doc:GetElementById("urlinput")
-      if el then shell_state.url_input = el.value end
+      if el then shell_state.url_input = input_value(el) end
       print("[bmf-shell] connecting -> " .. tostring(shell_state.url_input))
       bmf.dev_connect(shell_state.url_input)
     end)

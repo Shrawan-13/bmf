@@ -22,7 +22,7 @@ div, p, h1 { display: block; }
 
 h1 { font-size: 28dp; color: #fbbf24; margin-bottom: 12dp; }
 p { margin: 6dp 0; }
-.row { margin-top: 14dp; }
+.row { margin-top: 12dp; height: 50dp; }
 .error { color: #f87171; font-size: 14dp; }
 .hint { font-size: 13dp; color: #8b95a8; margin-top: 16dp; }
 
