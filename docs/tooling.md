@@ -81,10 +81,12 @@ project's "main" context:
   over USB is fast and independent of WiFi/hotspot state.
 - **Manual** — `dev.url` in `bmf.toml`, or scan a QR inside the app.
 
-QR generation uses `qrcode` when installed (optional dependency), otherwise
-the CLI prints the URL. In-app scanning uses
-`com.journeyapps:zxing-android-embedded:4.3.0` with `ScanContract` and an
-`ActivityResultLauncher`.
+The CLI is a single Go binary (`cli/`, embedded project template, no runtime
+dependencies): `bmf new` scaffolds a project (validating the app name/id,
+substituting `bmf.toml` and titles), `bmf dev` runs the server above, and
+`bmf devices` lists adb devices. QR codes are rendered in-terminal by the
+pure-Go `skip2/go-qrcode`. In-app scanning uses
+`com.journeyapps:zxing-android-embedded:4.3.0`.
 
 ## 3. Hot reload rules
 
