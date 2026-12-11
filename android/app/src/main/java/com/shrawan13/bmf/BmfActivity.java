@@ -34,6 +34,13 @@ public class BmfActivity extends SDLActivity {
         return new String[] { "main" };
     }
 
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // Base directory for Lua/Kotlin downloads (net.http_download).
+        BmfKotlin.filesDir = getFilesDir().getAbsolutePath();
+    }
+
     public static native void onDevUrl(String url);
     public static native void onShake();
 
