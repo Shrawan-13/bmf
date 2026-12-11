@@ -18,11 +18,13 @@
 
       <div class="row">
         <button id="btn_usb">Connect USB</button>
-        <button id="btn_connect">Connect</button>
         <button id="btn_qr">Scan QR</button>
       </div>
       <div class="row">
+        <button id="btn_connect">Connect</button>
         <button id="btn_disconnect">Disconnect</button>
+      </div>
+      <div class="row">
         <button id="btn_open">Open App</button>
       </div>
 

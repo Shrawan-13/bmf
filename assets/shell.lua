@@ -56,8 +56,11 @@ local function status_text(st)
   return "Not connected", false
 end
 
+-- NOTE: the RmlUi Lua binding does not expose ElementDocument:IsVisible(),
+-- so visibility is tracked via mode/debug flags (set wherever Show/Hide is
+-- called) instead of querying the document.
 local function sync_launcher()
-  if not launcher_doc or not launcher_doc:IsVisible() then return end
+  if not launcher_doc or shell_state.mode ~= "launcher" then return end
   local st = bmf.dev_status()
   local text, ok = status_text(st)
   local el = launcher_doc:GetElementById("status")
@@ -70,7 +73,7 @@ local function sync_launcher()
 end
 
 local function sync_debug()
-  if not debug_doc or not debug_doc:IsVisible() then return end
+  if not debug_doc or not shell_state.debug then return end
   local st = bmf.dev_status()
   set_text(debug_doc, "dbg_state", st.state)
   set_text(debug_doc, "dbg_url", st.url ~= "" and st.url or "(none)")
@@ -141,6 +144,7 @@ show_launcher = function(manual)
     local input = launcher_doc:GetElementById("urlinput")
     if input then
       input.value = shell_state.url_input
+      print("[bmf-shell] urlinput set to '" .. tostring(input.value) .. "'")
       input:AddEventListener("change", function()
         shell_state.url_input = input.value
       end)

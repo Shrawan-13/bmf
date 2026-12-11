@@ -17,10 +17,12 @@
       <div class="row">
         <button id="dbg_reconnect">Reconnect</button>
         <button id="dbg_disconnect">Disconnect</button>
-        <button id="dbg_reload">Reload App</button>
       </div>
       <div class="row">
+        <button id="dbg_reload">Reload App</button>
         <button id="dbg_launcher">Show Launcher</button>
+      </div>
+      <div class="row">
         <button id="dbg_clear">Clear Dev Files</button>
         <button id="dbg_close">Close</button>
       </div>

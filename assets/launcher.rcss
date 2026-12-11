@@ -42,6 +42,7 @@ button {
 
 input[type="text"] {
   width: 100%;
+  box-sizing: border-box;
   background-color: #14171f;
   color: white;
   border: 1dp #3a4256;
